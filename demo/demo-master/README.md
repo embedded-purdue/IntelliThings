@@ -1,6 +1,6 @@
 # Demo master (ESP32-C3 + game buzzer)
 
-Owner: **@spicybutter (PM)** · firmware **v1.0.0** · see
+Owner: **@spicybutter (PM)** · firmware **v1.1.0** · see
 [the demo mode plan](../README.md).
 
 The **demo master** sits on the ECE SPARK booth table between the Raspberry Pi 5 and the monitor.
@@ -29,7 +29,7 @@ publishes the demo data over MQTT and serves the **web interface** shown on the 
 | **Scenario library** | Starts from 56 built-in scenarios (the emulator's 50, adapted to the new rooms and devices, plus a few that use them). Up to **200**; add, edit and delete them on the admin page. Edits are saved in flash (`demolib` partition) |
 | **Scenario loop** | Picks a random scenario (never the same twice), publishes it, waits the interval (default 90 s), picks the next. The source can also be random rolls, or a mix |
 | **Buzzer press** | Stops the loop; every value rolls for **4 s** on the demo page, then lands on a **random home within the caps** and is published. Then a **hold** (default **30 s**, set on the admin page) while the AI reacts: presses are ignored. Then the loop resumes |
-| **Checking the AI** | Every scenario has an **expected AI response** ("Turn on the kitchen purifier and fan…"), editable on the admin page. The admin page's **Now playing** card shows it next to a checklist worked out from the current values (also for random rolls) and to **what the AI actually said**: the demo master listens, read-only, to `intellithings/ai/summary`, `…/inference_status` and each node's `…/display`, and times each message against the scenario's start. The expectations are never published, so the agent can't see them |
+| **Checking the AI** | Every scenario has an **expected AI response** ("Turn on the kitchen purifier and fan…"), editable on the admin page. The admin page's **Now playing** card shows it next to a checklist worked out from the current values (also for random rolls) and to **what the AI actually said**: the demo master listens, read-only, to `intellithings/ai/summary`, the per-room `intellithings/ai/rooms/<room>/summary`, `…/inference_status` and each node's `…/display`, and times each message against the scenario's start (see [What it reads](#what-it-reads-from-the-ai)). The expectations are never published, so the agent can't see them |
 | **Three ways to press** | The game buzzer (GPIO3), the **red button** on the demo page, and the **Space** key on the demo page |
 | **Buzzer handling** | A quick tap counts: the press is caught on the edge and confirmed after **2 ms** of contact in total (or a burst of pulses, when the buzzer's signal follows its LED or sound). **One press per touch:** someone holding the buzzer rolls once; it re-arms after **200 ms** of quiet. While it's held, the red button on the demo page shows as pressed. A press during the lock makes the page shake and say how long until it unlocks, the same as a web press |
 | **Random limits** | Every number has caps (never crossed) and a normal range; every bool a chance of true. Editable on the admin page, saved in flash. Published in °C |
@@ -53,7 +53,9 @@ hostname is `intellithings-demo`.
   not security: the page and its API are on the open LAN.
   - **Now playing** (top of the overview): the running scenario, its expected AI response, a
     checklist from the current values (urgent / act / calm), the AI's thinking status, overall
-    summary and room messages, each timed from the scenario's start (amber = written before it).
+    summary and one summary per room in the demo's room order (rooms with none yet are listed),
+    each timed from the scenario's start (amber = written before it). The copies the AI sends to
+    the sensor nodes' displays are folded under **Sensor node display copies**.
   - **Overview:** demo state, buzzer presses (total, kept across reboots, and by source since
     boot), doorbell rings, MQTT status and topics, device (uptime, memory, Wi-Fi), recent events.
   - **Demo control:** publishing on/off, loop on/off, interval and source; roll length, hold,
@@ -104,6 +106,30 @@ Example, `intellithings/demo/kitchen`:
 - **Still open (inventory, "Integration still to settle"):** command topics and applying the
   AI's actions to the simulated home, target limits (AC, humidifier), timing, and how the room
   topics map to the bedroom / kitchen / living-room displays.
+
+### What it reads from the AI
+
+Read-only, for the admin page's **Now playing** card. The demo master never publishes to these.
+
+| Topic | What it is |
+|---|---|
+| `intellithings/ai/summary` | The overall summary (at most 255 characters) |
+| `intellithings/ai/rooms/+/summary` | One summary per Home Assistant area (at most 60 characters), so the demo's rooms too. Added by the AI pipeline in PR #25 (Nov 15) |
+| `intellithings/ai/inference_status` | `start thinking` / `stop thinking` |
+| `intellithings/+/display` | The copies the pipeline sends to the nodes in `ai/config/display_nodes.json` (today the emulator's `emu-kitchen`, `emu-bedroom`, `emu-living-room`), folded away on the admin page |
+
+> **Fixed in v1.1.0 (Nov 29):** v1.0.0 read only the node display copies, which cover just the
+> three sensor node rooms, so the admin page never showed what the AI said about the demo's
+> rooms (master bedroom, garage, office and so on) and its room text looked stuck. v1.1.0 reads
+> the per-room topics. Not yet checked against the live pipeline (the team Wi-Fi wasn't
+> available when it was flashed).
+
+**If the AI's text still doesn't change:** all these topics are retained, and a failed AI cycle
+publishes nothing (the pipeline only sends "start thinking" / "stop thinking"), so the page
+keeps showing the last good text with its old time. The pipeline fails the whole cycle when the
+model misses a room or writes more than 60 characters for one. Check `inference_status.json` in
+the pipeline's output folder on the Pi (`~/.local/state/intellithings/mcp/`) or its systemd
+journal; that's the AI team's side.
 
 ## Build and flash
 

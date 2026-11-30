@@ -11,7 +11,7 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.local")
 endif()
 
 # Firmware version: the only place it's set. Shown on the admin page and in the app header.
-set(PROJECT_VER "1.0.0")
+set(PROJECT_VER "1.1.0")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(demo_master)
