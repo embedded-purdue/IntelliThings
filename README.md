@@ -1,6 +1,18 @@
-# IntelliThings
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/IntelliThings-logo-horizontal-white.svg">
+    <img src="docs/assets/logo/IntelliThings-logo-horizontal-black.svg" alt="IntelliThings" width="480">
+  </picture>
+</h1>
 
-A smart home that reads its own sensors and lets an AI agent decide what to do.
+<p align="center">A smart home that reads its own sensors and lets an AI agent decide what to do.</p>
+
+<!-- Hero shot of the ESP32 sensor node goes here. Save the photo as
+     docs/assets/sensor-node-hero.jpg (landscape, about 1600 px wide) and uncomment:
+<p align="center">
+  <img src="docs/assets/sensor-node-hero.jpg" alt="IntelliThings sensor node" width="720">
+</p>
+-->
 
 Most smart homes stop at "if this, then that" rules that someone has to write by hand.
 IntelliThings closes the loop: sensor nodes in each room report what's going on, an LLM agent
