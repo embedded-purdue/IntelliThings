@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center">A smart home that reads its own sensors and lets an AI agent decide what to do.</p>
+<p align="center"><b>An LLM-powered smart home companion system — from IoT to AIoT.</b></p>
 
 <!-- Hero shot of the ESP32 sensor node goes here. Save the photo as
      docs/assets/sensor-node-hero.jpg (landscape, about 1600 px wide) and uncomment:
@@ -19,8 +19,8 @@ IntelliThings closes the loop: sensor nodes in each room report what's going on,
 reasons over the whole home, and Home Assistant carries out its decision. The node's display
 then tells you what happened and why.
 
-*Example:* the bedroom is 28 °C and someone is in it. The agent decides to cool the room,
-Home Assistant turns on the fan, and the bedroom display reads "Room was 28 °C, turned on the
+*Example:* the bedroom is 82 °F and someone is in it. The agent decides to cool the room,
+Home Assistant turns on the fan, and the bedroom display reads "Room was 82 °F, turned on the
 fan."
 
 No cameras or microphones: the nodes only measure the environment. Everything between the
@@ -78,7 +78,7 @@ breakfast to burnt toast, and you can watch the AI respond. See [`demo/`](demo/R
 | [`demo/`](demo/README.md) | Demo mode and the demo master firmware |
 | [`docs/`](docs/Project_Guideline.md) | Project guideline and the shared contracts in `docs/interfaces/` (MQTT topics, display, pins) |
 
-Built with Rust, C (ESP-IDF), Python, Home Assistant, Mosquitto, OpenRouter, KiCad and JLCPCB.
+Built with Rust, C (ESP-IDF), Python, Home Assistant, Mosquitto, OpenRouter and KiCad.
 
 ## Team
 
@@ -87,4 +87,4 @@ Built with Rust, C (ESP-IDF), Python, Home Assistant, Mosquitto, OpenRouter, KiC
 | Hardware | @LiamWatson-Purdue |
 | Software | @LukeTuthill |
 | AI | @ProgrammingJohn |
-| Project managers | @spicybutter · @rakkicow (display UI) |
+| Project managers | @spicybutter · @rakkicow |
