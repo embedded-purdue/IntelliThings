@@ -223,10 +223,21 @@ class Mock:
                            "source": self.source, "mix_pct": self.mix, "spread": self.spread,
                            "abnormal_pct": self.abnormal},
                 "settings": {**self.settings, "topics": [a["key"] for a in self.areas]},
-                "ai": {"rooms": [{"node": "emu-kitchen", "text": "Mock: slightly stuffy; ventilate",
-                                  "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "age_s": 5}],
-                       "summary": None, "thinking": {"state": "stop thinking", "ts": "", "age_s": 5}},
+                "ai": self.mock_ai(),
                 "events": [e for e in self.events if e["id"] > after]}
+
+    @staticmethod
+    def mock_ai():
+        """What ai_watch reports: per-room summaries, node display copies, summary, thinking."""
+        ts = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        msg = lambda key, name, text: {key: name, "text": text, "ts": ts, "age_s": 5}
+        return {"rooms": [msg("room", "kitchen", "Mock: slightly stuffy; ventilate"),
+                          msg("room", "master_bedroom", "Mock: cool and quiet"),
+                          msg("room", "bedroom", "Mock: a sensor node room, not a demo area")],
+                "nodes": [msg("node", "emu-kitchen", "Mock: slightly stuffy; ventilate"),
+                          msg("node", "emu-bedroom", "Mock: a sensor node room, not a demo area")],
+                "summary": {"text": "Mock: the home is calm overall.", "ts": ts, "age_s": 5},
+                "thinking": {"state": "stop thinking", "ts": ts, "age_s": 5}}
 
     def cmd(self, b):
         op = b.get("op")
