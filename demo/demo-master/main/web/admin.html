@@ -79,6 +79,9 @@ tr.area td{background:var(--surface2);font-weight:700;color:var(--muted);font-si
 .said:first-of-type{border-top:0}
 .said .when{font-size:12px;color:var(--faint)}
 .said .when.old{color:var(--warn)}
+.said .room{font-size:12px;color:var(--faint);font-weight:500}
+details.nodes{margin-top:8px;font-size:14px}
+details.nodes>summary{cursor:pointer;color:var(--muted);padding:4px 0}
 @media (max-width:760px){.now{grid-template-columns:1fr}}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
 .scroll{overflow-x:auto}
@@ -141,7 +144,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
       <div>
         <h4>What the AI said <span id="nowThinking" class="tag" style="margin-left:6px"></span></h4>
         <div id="nowSaid"></div>
-        <p class="faint" style="font-size:12px;margin:8px 0 0">Read from intellithings/ai/summary, …/inference_status and each node's …/display. Amber times are from before this scenario started.</p>
+        <details id="nowNodesBox" class="nodes"><summary>Sensor node display copies <span id="nowNodesN" class="faint"></span></summary><div id="nowNodes"></div></details>
+        <p class="faint" style="font-size:12px;margin:8px 0 0">Read from intellithings/ai/summary, …/ai/rooms/&lt;room&gt;/summary and …/inference_status. The node copies (each node's …/display) only cover the sensor node rooms. Amber times are from before this scenario started.</p>
       </div>
     </div>
   </div>
@@ -394,10 +398,18 @@ function renderNow(){
   $("nowChecks").innerHTML=st.v?checklist(st.v).map(([l,t])=>'<li><span class="lvl '+l+'">'+(l==="ok"?"calm":l)+"</span><span>"+esc(t)+"</span></li>").join(""):"";
   const th=ai.thinking;
   $("nowThinking").textContent=th?(th.state==="start thinking"?"thinking…":"idle"):"no status yet";
+  const said=(title,m,sub)=>'<div class="said"><b>'+esc(title)+"</b>"+(sub?' <span class="room">'+esc(sub)+"</span>":"")+" "+sinceStart(m,started)+"<div>"+esc(m.text)+"</div></div>";
   let h="";
-  if(ai.summary)h+='<div class="said"><b>Summary</b> '+sinceStart(ai.summary,started)+"<div>"+esc(ai.summary.text)+"</div></div>";
-  ai.rooms.forEach(r=>h+='<div class="said"><b>'+esc(r.node)+"</b> "+sinceStart(r,started)+"<div>"+esc(r.text)+"</div></div>");
-  $("nowSaid").innerHTML=h||'<div class="faint">Nothing from the AI yet (no summary or room messages on the broker).</div>';
+  if(ai.summary)h+=said("Summary",ai.summary);
+  // Room summaries in the demo's area order; rooms HA has that the demo doesn't come last.
+  const areas=meta?meta.areas:[],rank=k=>{const i=areas.findIndex(a=>a.key===k);return i<0?areas.length:i};
+  const rooms=ai.rooms.slice().sort((a,b)=>rank(a.room)-rank(b.room)||a.room.localeCompare(b.room));
+  rooms.forEach(r=>{const a=areas.find(a=>a.key===r.room);h+=said(a?a.label:r.room.replace(/_/g," "),r,a?"":"not a demo room")});
+  const missing=areas.filter(a=>!ai.rooms.some(r=>r.room===a.key)).map(a=>a.label);
+  if(h&&missing.length)h+='<div class="said faint">No room summary yet: '+esc(missing.join(", "))+"</div>";
+  $("nowSaid").innerHTML=h||'<div class="faint">Nothing from the AI yet (no summary or room summaries on the broker).</div>';
+  $("nowNodesN").textContent="("+ai.nodes.length+")";
+  $("nowNodes").innerHTML=ai.nodes.map(n=>said(n.node,n)).join("")||'<div class="faint">None on the broker.</div>';
 }
 function renderOverview(){
   renderNow();

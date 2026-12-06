@@ -10,11 +10,16 @@
 
 #define TOPIC_SUMMARY "intellithings/ai/summary"
 #define TOPIC_STATUS "intellithings/ai/inference_status"
-#define TOPIC_DISPLAY "intellithings/+/display"
-#define MAX_ROOMS 6
+#define TOPIC_ROOMS "intellithings/ai/rooms/+/summary"  // one per HA area (since PR #25)
+#define TOPIC_DISPLAY "intellithings/+/display"         // copies for the configured nodes
+#define ROOMS_PREFIX "intellithings/ai/rooms/"
+#define ROOMS_SUFFIX "/summary"
+#define DISPLAY_SUFFIX "/display"
+#define MAX_ROOMS 20  // HA areas: the demo's 9 plus the sensor-node rooms, with room to spare
+#define MAX_NODES 6
 #define TEXT_MAX 256  // summary: at most 255 characters (mqtt.md)
-#define ROOM_TEXT_MAX 160
-#define NODE_MAX 33
+#define ROOM_TEXT_MAX 160  // room text: at most 60 characters, UTF-8 (mqtt.md)
+#define KEY_MAX 33
 #define TS_MAX 40  // the pipeline sends microseconds: 2026-11-15T20:11:11.653077+00:00
 
 typedef struct {
@@ -24,17 +29,22 @@ typedef struct {
     int64_t at_us;
 } msg_t;
 
+// One room summary (key = room key) or one node's display copy (key = node ID).
 typedef struct {
-    char node[NODE_MAX];
+    char key[KEY_MAX];
     char text[ROOM_TEXT_MAX];
     char ts[TS_MAX];
     int64_t at_us;
-} room_t;
+} entry_t;
+
+typedef struct {
+    entry_t e[MAX_ROOMS];
+    int n, max;
+} list_t;
 
 static SemaphoreHandle_t s_lock, s_copy_lock;
 static msg_t s_summary, s_status;
-static room_t s_rooms[MAX_ROOMS];
-static int s_n_rooms;
+static list_t s_rooms = {.max = MAX_ROOMS}, s_nodes = {.max = MAX_NODES};
 
 void ai_watch_init(void)
 {
@@ -47,6 +57,7 @@ void ai_watch_subscribe(esp_mqtt_client_handle_t client)
 {
     esp_mqtt_client_subscribe(client, TOPIC_SUMMARY, 0);
     esp_mqtt_client_subscribe(client, TOPIC_STATUS, 0);
+    esp_mqtt_client_subscribe(client, TOPIC_ROOMS, 0);
     esp_mqtt_client_subscribe(client, TOPIC_DISPLAY, 0);
 }
 
@@ -69,6 +80,36 @@ static void take(const char *data, int len, const char *key, char *text, size_t 
     cJSON_Delete(root);
 }
 
+// Adds, replaces or (empty payload) removes the entry for key[0..kl).
+static void upsert(list_t *l, const char *key, int kl, const char *data, int len, int64_t now)
+{
+    if (kl <= 0 || kl >= KEY_MAX) {
+        return;
+    }
+    int i = 0;
+    while (i < l->n && (strncmp(l->e[i].key, key, kl) || l->e[i].key[kl])) {
+        i++;
+    }
+    bool set;
+    entry_t r = {.at_us = now};
+    memcpy(r.key, key, kl);
+    take(data, len, "text", r.text, ROOM_TEXT_MAX, r.ts, &set);
+    if (!set && i < l->n) {
+        memmove(&l->e[i], &l->e[i + 1], (l->n - i - 1) * sizeof(entry_t));
+        l->n--;  // cleared
+    } else if (set && i < l->n) {
+        l->e[i] = r;
+    } else if (set && l->n < l->max) {
+        l->e[l->n++] = r;
+    }
+}
+
+static bool ends_with(const char *s, int len, const char *suffix)
+{
+    int sl = (int)strlen(suffix);
+    return len >= sl && memcmp(s + len - sl, suffix, sl) == 0;
+}
+
 void ai_watch_on_data(const esp_mqtt_event_t *ev)
 {
     // Whole messages only (they're small); skip the pieces of anything bigger than the buffer.
@@ -80,6 +121,7 @@ void ai_watch_on_data(const esp_mqtt_event_t *ev)
     memcpy(topic, ev->topic, tl);
     topic[tl] = '\0';
     int64_t now = esp_timer_get_time();
+    const int rp = (int)strlen(ROOMS_PREFIX), ip = (int)strlen("intellithings/");
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
     if (strcmp(topic, TOPIC_SUMMARY) == 0) {
@@ -88,29 +130,14 @@ void ai_watch_on_data(const esp_mqtt_event_t *ev)
     } else if (strcmp(topic, TOPIC_STATUS) == 0) {
         take(ev->data, ev->data_len, "state", s_status.text, TEXT_MAX, s_status.ts, &s_status.set);
         s_status.at_us = now;
-    } else {
+    } else if (strncmp(topic, ROOMS_PREFIX, rp) == 0 && ends_with(topic, tl, ROOMS_SUFFIX)) {
+        // intellithings/ai/rooms/<room_key>/summary
+        upsert(&s_rooms, topic + rp, tl - rp - (int)strlen(ROOMS_SUFFIX), ev->data, ev->data_len,
+               now);
+    } else if (ends_with(topic, tl, DISPLAY_SUFFIX)) {
         // intellithings/<node_id>/display
-        const char *node = topic + strlen("intellithings/");
-        const char *end = strchr(node, '/');
-        int nl = end ? (int)(end - node) : 0;
-        if (nl > 0 && nl < NODE_MAX) {
-            int i = 0;
-            while (i < s_n_rooms && (strncmp(s_rooms[i].node, node, nl) || s_rooms[i].node[nl])) {
-                i++;
-            }
-            bool set;
-            room_t r = {.at_us = now};
-            memcpy(r.node, node, nl);
-            take(ev->data, ev->data_len, "text", r.text, ROOM_TEXT_MAX, r.ts, &set);
-            if (!set && i < s_n_rooms) {
-                memmove(&s_rooms[i], &s_rooms[i + 1], (s_n_rooms - i - 1) * sizeof(room_t));
-                s_n_rooms--;  // cleared
-            } else if (set && i < s_n_rooms) {
-                s_rooms[i] = r;
-            } else if (set && s_n_rooms < MAX_ROOMS) {
-                s_rooms[s_n_rooms++] = r;
-            }
-        }
+        upsert(&s_nodes, topic + ip, tl - ip - (int)strlen(DISPLAY_SUFFIX), ev->data, ev->data_len,
+               now);
     }
     xSemaphoreGive(s_lock);
 }
@@ -133,33 +160,43 @@ static void write_msg(jw_t *w, const char *key, const msg_t *m, const char *fiel
     jw_raw(w, "}");
 }
 
+static void write_list(jw_t *w, bool first, const char *name, const char *key_name,
+                       const entry_t *e, int n, int64_t now)
+{
+    jw_key(w, first, name);
+    jw_raw(w, "[");
+    for (int i = 0; i < n; i++) {
+        jw_raw(w, i ? ",{" : "{");
+        jw_key(w, true, key_name);
+        jw_str(w, e[i].key);
+        jw_key(w, false, "text");
+        jw_str(w, e[i].text);
+        jw_key(w, false, "ts");
+        jw_str(w, e[i].ts);
+        jw_key(w, false, "age_s");
+        jw_num(w, (double)((now - e[i].at_us) / 1000000LL));
+        jw_raw(w, "}");
+    }
+    jw_raw(w, "]");
+}
+
 void ai_watch_write(jw_t *w)
 {
     // Copied under the lock, written after it (the writer may be sending to a socket).
     static msg_t summary, status;
-    static room_t rooms[MAX_ROOMS];
+    static list_t rooms, nodes;
     xSemaphoreTake(s_copy_lock, portMAX_DELAY);
     xSemaphoreTake(s_lock, portMAX_DELAY);
     summary = s_summary;
     status = s_status;
-    int n = s_n_rooms;
-    memcpy(rooms, s_rooms, n * sizeof(room_t));
+    rooms = s_rooms;
+    nodes = s_nodes;
     xSemaphoreGive(s_lock);
 
     int64_t now = esp_timer_get_time();
-    jw_raw(w, "{\"rooms\":[");
-    for (int i = 0; i < n; i++) {
-        jw_raw(w, i ? ",{\"node\":" : "{\"node\":");
-        jw_str(w, rooms[i].node);
-        jw_key(w, false, "text");
-        jw_str(w, rooms[i].text);
-        jw_key(w, false, "ts");
-        jw_str(w, rooms[i].ts);
-        jw_key(w, false, "age_s");
-        jw_num(w, (double)((now - rooms[i].at_us) / 1000000LL));
-        jw_raw(w, "}");
-    }
-    jw_raw(w, "]");
+    jw_raw(w, "{");
+    write_list(w, true, "rooms", "room", rooms.e, rooms.n, now);
+    write_list(w, false, "nodes", "node", nodes.e, nodes.n, now);
     write_msg(w, "summary", &summary, "text", now);
     write_msg(w, "thinking", &status, "state", now);
     jw_raw(w, "}");
