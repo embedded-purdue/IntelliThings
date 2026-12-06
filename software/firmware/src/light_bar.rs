@@ -1,72 +1,13 @@
 //! Light bar: animates the WS2812B strip with `companion-ui`'s pattern engine.
 //!
-//! # Using it from other code (e.g. an MQTT listener)
-//!
-//! Everything you need is in this module: [`show`], [`clear`], [`clear_if`], [`Pattern`] and
-//! the colours ([`GOOD`], [`WARN`], ...).
+//! The display hands over its pattern every frame ([`set_pattern`]). Other code can put one
+//! pattern on top with [`show`] until it ends or is cleared ([`clear`], [`clear_if`]):
 //!
 //! ```ignore
-//! use intelli_things::light_bar::{self, Pattern};
-//!
-//! light_bar::show(Pattern::FanSpeed(0.4), None);              // stays until cleared
-//! light_bar::show(Pattern::Countdown { secs: 600 }, None);    // ends by itself after the flashes
-//! light_bar::show(Pattern::Mirror { colour: light_bar::WARM, level: 0.7 }, None);
-//! light_bar::clear_if(&Pattern::FanSpeed(0.0));               // fan off: only clears the fan
+//! light_bar::show(Pattern::FanSpeed(0.4), None);
+//! light_bar::clear_if(&Pattern::FanSpeed(0.0)); // clears only a fan pattern
 //! ```
-//!
-//! **Where each state should come from.** The bar has two sources:
-//! - **The display** picks a pattern from the screen state every frame (air quality,
-//!   greeting, night, boot, setup, alert, ...) and hands it over with [`set_pattern`].
-//! - **[`show`]** puts one pattern on top of that until it ends, its duration runs out, or
-//!   it's cleared. Then the display's pattern comes back.
-//!
-//! States that also change the screen (Unread, Thinking, Confirm/Action, Offline, Rooms,
-//! Air Alert) are best fed to the display's model, so the screen and the bar always agree;
-//! the display then picks the pattern itself. [`show`] works for them too in the meantime,
-//! but only the bar changes. Bar-only states (Fan Speed, Countdown, Mirror Lights, Sunrise,
-//! Wind-down, Point Room, Compare, Air Color) belong to [`show`].
-//!
-//! **Behaviour worth knowing:**
-//! - **One state at a time.** A new [`show`] replaces the last one. Use [`clear_if`] to stop
-//!   your own state without wiping someone else's.
-//! - **Repeats are safe.** Showing the identical pattern again changes nothing, so a retained
-//!   MQTT message delivered again after a reconnect doesn't restart a sunrise or a timer.
-//!   Changing a setting (e.g. the fan level) updates the bar without restarting the
-//!   animation, except for timed patterns (sunrise, wind-down, countdown, confirm, greeting),
-//!   which start over with their new settings.
-//! - **Resuming a timer:** pass the seconds *remaining*, e.g. `Countdown { secs: remaining }`.
-//! - **Patterns that play once end by themselves**: Countdown (after its 3 flashes),
-//!   Confirm and Greeting. Sunrise and Wind-down hold their last frame until cleared.
-//! - **Air Alert, Boot and Setup always show through** an active [`show`]; it reappears
-//!   when they're over.
-//! - **`PointRoom { slot, slots }`**: `slot` is the room's position (from 0) in a room order
-//!   that hasn't been decided yet; use the same order as `Rooms`.
-//!
-//! # States by the design's names
-//!
-//! | State | Pattern |
-//! |---|---|
-//! | Air Color | `Calm(colour)`, e.g. `GOOD` / `WARN` / `POOR` / `BAD` |
-//! | Level Meter | `Meter(fraction)` (0–1) |
-//! | Point Room | `PointRoom { colour, slot, slots }` |
-//! | Room Segments | `Rooms { colours, count, pulse }` (`pulse`: bit per room that throbs) |
-//! | Unread | `Unread` |
-//! | Thinking | `Thinking` |
-//! | Confirm (Action) | `Confirm` (plays once, ~5.5 s) |
-//! | Fan Speed | `FanSpeed(level)` (0 = off … 1 = full) |
-//! | Greeting | `Greeting` (plays once, ~4 s) |
-//! | Night Light | `Night` |
-//! | Sunrise | `Sunrise { secs }` |
-//! | Wind-down | `WindDown { secs }` |
-//! | Countdown | `Countdown { secs }` |
-//! | Mirror Lights | `Mirror { colour, level }` (level 0–1) |
-//! | Status Pixel (Offline) | `Offline` |
-//! | Compare | `Compare { left, right, split }` (split 0–1) |
-//! | Air Alert | `Alert` |
-//! | Boot / Setup / Test | `Boot { done, total }` / `Setup` / `Test` |
-//!
-//! The light-bar task renders the winning pattern about 30 times a second, so animations
-//! stay smooth even though states change slowly.
+//! States, rules and where each one's data should come from: `LIGHT_BAR.md`.
 
 use core::cell::Cell;
 use core::mem::discriminant;
@@ -122,7 +63,7 @@ static OVERRIDE: Mutex<CriticalSectionRawMutex, Cell<Option<Override>>> =
 ///
 /// Showing the identical pattern again changes nothing; changing a setting of the same
 /// kind of pattern keeps its animation going, except for timed patterns, which restart.
-/// See the module docs.
+/// See `LIGHT_BAR.md`.
 pub fn show(pattern: Pattern, duration: Option<Duration>) {
     let now = Instant::now().as_millis();
     let until = duration.map(|d| now + d.as_millis());
