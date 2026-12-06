@@ -96,7 +96,7 @@ impl Readings {
     }
 }
 
-fn deserialize_text<'de, D>(
+pub(crate) fn deserialize_text<'de, D>(
     deserializer: D,
 ) -> Result<Option<heapless::String<{ companion_ui::model::MAX_TEXT }>>, D::Error>
 where

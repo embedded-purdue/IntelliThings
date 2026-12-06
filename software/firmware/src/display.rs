@@ -28,12 +28,12 @@ static SENSOR_WORDS: Signal<CriticalSectionRawMutex, [u16; 10]> = Signal::new();
 /// Latest clock from SNTP: Unix time (high word, low word) and the UTC offset in minutes.
 static CLOCK_WORDS: Signal<CriticalSectionRawMutex, [u16; 3]> = Signal::new();
 
-#[cfg(feature = "demo")]
-static SUMMARY_WORDS: Signal<CriticalSectionRawMutex, [u16; vp_map::MESSAGE_TEXT_WORDS]> = Signal::new();
+static SUMMARY_WORDS: Signal<CriticalSectionRawMutex, [u16; vp_map::MESSAGE_TEXT_WORDS]> =
+    Signal::new();
 
-/// Queues the bounded summary from the shared snapshot for the display task.
-#[cfg(feature = "demo")]
-fn set_summary(text: &str) {
+/// Queues a summary for the display task, truncating it to the panel capacity.
+pub fn set_summary(text: &str) {
+    let text = companion_ui::model::truncated::<{ vp_map::MESSAGE_TEXT_WORDS * 2 }>(text);
     let mut words = [0; vp_map::MESSAGE_TEXT_WORDS];
     for (i, byte) in text.as_bytes().iter().enumerate() {
         words[i / 2] |= (*byte as u16) << if i % 2 == 0 { 8 } else { 0 };
@@ -84,8 +84,6 @@ fn round(x: f32) -> f32 {
 pub fn update() {
     let reading = readings::latest();
     SENSOR_WORDS.signal(reading.to_words());
-    #[cfg(feature = "demo")]
-    set_summary(reading.text.as_deref().unwrap_or(""));
 }
 
 /// Sets the display clock. The display keeps counting from here, so call it once per sync.
@@ -121,7 +119,6 @@ pub async fn task(tx: UartTx<'static, Async>) {
             println!("Display refused the clock: {:?}", err);
         }
 
-        #[cfg(feature = "demo")]
         if let Some(words) = SUMMARY_WORDS.try_take()
             && let Err(err) = inputs.write(vp_map::MESSAGE_TEXT, &words, now)
         {
