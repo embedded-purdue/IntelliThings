@@ -40,6 +40,9 @@ async fn network_task(spawner: Spawner, wifi: WIFI<'static>) {
     let (_wifi_controller, stack) = wifi::setup(spawner, wifi).await;
     // .expect() is safe here since a panic restarts the device
     spawner.spawn(sntp::task(stack).expect("Failed to prepare SNTP task"));
+    #[cfg(feature = "demo")]
+    spawner.spawn(mqtt::demo_task(stack).expect("Failed to prepare demo MQTT task"));
+    #[cfg(not(feature = "demo"))]
     spawner.spawn(mqtt::publish_task(stack).expect("Failed to prepare MQTT task"));
     core::future::pending::<()>().await;
 }
@@ -102,26 +105,28 @@ async fn main(spawner: Spawner) -> ! {
         .into_async();
     spawner.spawn(display::task(display_tx).expect("display task"));
     
-    sensors::pms5003::start(
-        spawner,
-        peripherals.LP_UART,
-        peripherals.GPIO4,
-        peripherals.GPIO5,
-    );
+    if !cfg!(feature = "demo") {
+        sensors::pms5003::start(
+            spawner,
+            peripherals.LP_UART,
+            peripherals.GPIO4,
+            peripherals.GPIO5,
+        );
 
-    sensors::ld2410c::start(
-        spawner,
-        peripherals.UART1,
-        peripherals.GPIO20,
-        peripherals.GPIO21,
-    );
+        sensors::ld2410c::start(
+            spawner,
+            peripherals.UART1,
+            peripherals.GPIO20,
+            peripherals.GPIO21,
+        );
 
-    sensors::i2c_sensors::start(
-        spawner, 
-        peripherals.GPIO6,
-        peripherals.GPIO7,
-        peripherals.I2C0
-    );
+        sensors::i2c_sensors::start(
+            spawner,
+            peripherals.GPIO6,
+            peripherals.GPIO7,
+            peripherals.I2C0
+        );
+    }
 
     // Light bar on GPIO10. The display task picks its pattern from the same state as the screen.
     // A strip that fails to start only loses the light bar, so carry on without it.

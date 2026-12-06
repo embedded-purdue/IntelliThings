@@ -36,10 +36,13 @@ Raspberry Pi 5
   Mosquitto broker → Home Assistant (entities, virtual devices, dashboard)
   Python agent, every 5 minutes:
     reads the home through Home Assistant's MCP server
-    → asks an LLM (via OpenRouter)
+    → asks Purdue GenAI Studio first, with OpenRouter fallback
     → runs at most one allowed action
     → publishes room messages and a summary for the displays and the dashboard
 ```
+
+Purdue is used when `GENAI_API_KEY` is configured; otherwise the pipeline uses
+OpenRouter only. See [AI setup](ai/README.md) for provider configuration.
 
 The agent decides and Home Assistant acts. Actions go to real devices where we have them
 and to Home Assistant virtual devices (thermostat, lights, fan, purifier, humidifier) for

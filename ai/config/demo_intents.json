@@ -1,0 +1,386 @@
+{
+  "controls": [
+    {
+      "entity_id": "switch.intellithings_requested_home_light_on",
+      "domain": "switch",
+      "room": "home",
+      "key": "light_on",
+      "label": "Home Hall light",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_home_fan_on",
+      "domain": "switch",
+      "room": "home",
+      "key": "fan_on",
+      "label": "Home Fan",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_home_front_door_locked",
+      "domain": "switch",
+      "room": "home",
+      "key": "front_door_locked",
+      "label": "Home Front door",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_home_front_door_light_on",
+      "domain": "switch",
+      "room": "home",
+      "key": "front_door_light_on",
+      "label": "Home Porch light",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_master_bedroom_light_on",
+      "domain": "switch",
+      "room": "master_bedroom",
+      "key": "light_on",
+      "label": "Master bedroom Light",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_master_bedroom_fan_on",
+      "domain": "switch",
+      "room": "master_bedroom",
+      "key": "fan_on",
+      "label": "Master bedroom Fan",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "select.intellithings_requested_master_bedroom_ac_mode",
+      "domain": "select",
+      "room": "master_bedroom",
+      "key": "ac_mode",
+      "label": "Master bedroom AC",
+      "description": "Intent only; does not change the simulated or physical device.",
+      "options": [
+        "off",
+        "cool"
+      ]
+    },
+    {
+      "entity_id": "number.intellithings_requested_master_bedroom_ac_target_temperature_c",
+      "domain": "number",
+      "room": "master_bedroom",
+      "key": "ac_target_temperature_c",
+      "label": "Master bedroom AC target",
+      "description": "Intent only; does not change the simulated or physical device.",
+      "min": 16,
+      "max": 30,
+      "unit": "\u00b0C"
+    },
+    {
+      "entity_id": "number.intellithings_requested_master_bedroom_blinds_position_pct",
+      "domain": "number",
+      "room": "master_bedroom",
+      "key": "blinds_position_pct",
+      "label": "Master bedroom Blinds",
+      "description": "Intent only; does not change the simulated or physical device.",
+      "min": 0,
+      "max": 100,
+      "unit": "%"
+    },
+    {
+      "entity_id": "switch.intellithings_requested_master_bedroom_humidifier_on",
+      "domain": "switch",
+      "room": "master_bedroom",
+      "key": "humidifier_on",
+      "label": "Master bedroom Humidifier",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "number.intellithings_requested_master_bedroom_humidifier_target_humidity_pct",
+      "domain": "number",
+      "room": "master_bedroom",
+      "key": "humidifier_target_humidity_pct",
+      "label": "Master bedroom Humidifier target",
+      "description": "Intent only; does not change the simulated or physical device.",
+      "min": 30,
+      "max": 60,
+      "unit": "%"
+    },
+    {
+      "entity_id": "switch.intellithings_requested_master_bedroom_window_open",
+      "domain": "switch",
+      "room": "master_bedroom",
+      "key": "window_open",
+      "label": "Master bedroom Window",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_second_bedroom_light_on",
+      "domain": "switch",
+      "room": "second_bedroom",
+      "key": "light_on",
+      "label": "Second bedroom Light",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_second_bedroom_fan_on",
+      "domain": "switch",
+      "room": "second_bedroom",
+      "key": "fan_on",
+      "label": "Second bedroom Fan",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "select.intellithings_requested_second_bedroom_ac_mode",
+      "domain": "select",
+      "room": "second_bedroom",
+      "key": "ac_mode",
+      "label": "Second bedroom AC",
+      "description": "Intent only; does not change the simulated or physical device.",
+      "options": [
+        "off",
+        "cool"
+      ]
+    },
+    {
+      "entity_id": "number.intellithings_requested_second_bedroom_ac_target_temperature_c",
+      "domain": "number",
+      "room": "second_bedroom",
+      "key": "ac_target_temperature_c",
+      "label": "Second bedroom AC target",
+      "description": "Intent only; does not change the simulated or physical device.",
+      "min": 16,
+      "max": 30,
+      "unit": "\u00b0C"
+    },
+    {
+      "entity_id": "switch.intellithings_requested_second_bedroom_window_open",
+      "domain": "switch",
+      "room": "second_bedroom",
+      "key": "window_open",
+      "label": "Second bedroom Window",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_kitchen_light_on",
+      "domain": "switch",
+      "room": "kitchen",
+      "key": "light_on",
+      "label": "Kitchen Light",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_kitchen_fan_on",
+      "domain": "switch",
+      "room": "kitchen",
+      "key": "fan_on",
+      "label": "Kitchen Fan",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "number.intellithings_requested_kitchen_blinds_position_pct",
+      "domain": "number",
+      "room": "kitchen",
+      "key": "blinds_position_pct",
+      "label": "Kitchen Blinds",
+      "description": "Intent only; does not change the simulated or physical device.",
+      "min": 0,
+      "max": 100,
+      "unit": "%"
+    },
+    {
+      "entity_id": "switch.intellithings_requested_kitchen_purifier_on",
+      "domain": "switch",
+      "room": "kitchen",
+      "key": "purifier_on",
+      "label": "Kitchen Purifier",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_kitchen_window_open",
+      "domain": "switch",
+      "room": "kitchen",
+      "key": "window_open",
+      "label": "Kitchen Window",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_kitchen_oven_on",
+      "domain": "switch",
+      "room": "kitchen",
+      "key": "oven_on",
+      "label": "Kitchen Oven",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_kitchen_microwave_on",
+      "domain": "switch",
+      "room": "kitchen",
+      "key": "microwave_on",
+      "label": "Kitchen Microwave",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_living_room_light_on",
+      "domain": "switch",
+      "room": "living_room",
+      "key": "light_on",
+      "label": "Living room Light",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_living_room_fan_on",
+      "domain": "switch",
+      "room": "living_room",
+      "key": "fan_on",
+      "label": "Living room Fan",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "select.intellithings_requested_living_room_ac_mode",
+      "domain": "select",
+      "room": "living_room",
+      "key": "ac_mode",
+      "label": "Living room AC",
+      "description": "Intent only; does not change the simulated or physical device.",
+      "options": [
+        "off",
+        "cool"
+      ]
+    },
+    {
+      "entity_id": "number.intellithings_requested_living_room_ac_target_temperature_c",
+      "domain": "number",
+      "room": "living_room",
+      "key": "ac_target_temperature_c",
+      "label": "Living room AC target",
+      "description": "Intent only; does not change the simulated or physical device.",
+      "min": 16,
+      "max": 30,
+      "unit": "\u00b0C"
+    },
+    {
+      "entity_id": "switch.intellithings_requested_living_room_tv_on",
+      "domain": "switch",
+      "room": "living_room",
+      "key": "tv_on",
+      "label": "Living room TV",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "number.intellithings_requested_living_room_blinds_position_pct",
+      "domain": "number",
+      "room": "living_room",
+      "key": "blinds_position_pct",
+      "label": "Living room Blinds",
+      "description": "Intent only; does not change the simulated or physical device.",
+      "min": 0,
+      "max": 100,
+      "unit": "%"
+    },
+    {
+      "entity_id": "select.intellithings_requested_living_room_vacuum_state",
+      "domain": "select",
+      "room": "living_room",
+      "key": "vacuum_state",
+      "label": "Living room Vacuum",
+      "description": "Intent only; does not change the simulated or physical device.",
+      "options": [
+        "docked",
+        "cleaning",
+        "returning"
+      ]
+    },
+    {
+      "entity_id": "switch.intellithings_requested_living_room_window_open",
+      "domain": "switch",
+      "room": "living_room",
+      "key": "window_open",
+      "label": "Living room Window",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_bathroom_light_on",
+      "domain": "switch",
+      "room": "bathroom",
+      "key": "light_on",
+      "label": "Bathroom Light",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_bathroom_exhaust_fan_on",
+      "domain": "switch",
+      "room": "bathroom",
+      "key": "exhaust_fan_on",
+      "label": "Bathroom Exhaust fan",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_garage_light_on",
+      "domain": "switch",
+      "room": "garage",
+      "key": "light_on",
+      "label": "Garage Light",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_garage_fan_on",
+      "domain": "switch",
+      "room": "garage",
+      "key": "fan_on",
+      "label": "Garage Fan",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_garage_door_open",
+      "domain": "switch",
+      "room": "garage",
+      "key": "door_open",
+      "label": "Garage Garage door",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_office_light_on",
+      "domain": "switch",
+      "room": "office",
+      "key": "light_on",
+      "label": "Office Light",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_office_fan_on",
+      "domain": "switch",
+      "room": "office",
+      "key": "fan_on",
+      "label": "Office Fan",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_laundry_light_on",
+      "domain": "switch",
+      "room": "laundry",
+      "key": "light_on",
+      "label": "Laundry Light",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_laundry_fan_on",
+      "domain": "switch",
+      "room": "laundry",
+      "key": "fan_on",
+      "label": "Laundry Fan",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_laundry_washer_on",
+      "domain": "switch",
+      "room": "laundry",
+      "key": "washer_on",
+      "label": "Laundry Washer",
+      "description": "Intent only; does not change the simulated or physical device."
+    },
+    {
+      "entity_id": "switch.intellithings_requested_laundry_dryer_on",
+      "domain": "switch",
+      "room": "laundry",
+      "key": "dryer_on",
+      "label": "Laundry Dryer",
+      "description": "Intent only; does not change the simulated or physical device."
+    }
+  ]
+}

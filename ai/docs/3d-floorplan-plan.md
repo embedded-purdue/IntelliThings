@@ -4,7 +4,37 @@
 
 ## Current status
 
-Team update, Nov 8: `zircon3d-proxy` is set up in Docker with the team's Zircon account. Container logs report a successful connection to Home Assistant. Entity visibility and live updates in the Zircon3D viewer still need verification.
+The saved **Demo overview** profile uses a neutral floor, transparent low walls,
+no heatmap, and visible cards without occlusion. Open:
+
+http://192.168.1.2:11200/offline/viewer/?group=4eWQQeKTkgoW&project=QVlZelQ8Xb7m#vpr&id=intellithings-demo-overview
+
+Eight room overview cards are attached to existing objects. Each shows a labeled
+line with measured temperature (°C), humidity and occupancy, the room's AI summary,
+and its latest requested change. Clicking opens the full observed readings and
+requested-state helpers. A separate home card shows thinking status, overall AI summary and update time. Two featured device cards show labeled actual states.
+This uses 11 monitored device objects, below the 25-device limit. Fan rotation and
+opening-door model animations are not implemented.
+
+Requested states are intentionally separate from actual readings: the demo master
+continues to own `intellithings/demo/<room>`. AI requests only update helpers under
+`intellithings/demo/requests/<room>/<field>`, and a time-labeled latest-request line
+under `intellithings/ai/intents/<room>`. Requests persist across scenario changes;
+they are intent records, not evidence of device or environmental changes.
+
+Reproduce from the repository root:
+
+```bash
+.venv/bin/python ai/tools/register_demo_intents.py --publish
+.venv/bin/python ai/tools/map_zircon_demo.py --apply
+.venv/bin/python ai/tools/style_zircon_demo.py
+```
+
+Mapping IDs live in `ai/config/zircon_demo.json`; the native neutral view profile is
+`ai/config/zircon_demo_view.json` (saved through the proxy's project-parts endpoint).
+Backups precede floorplan updates in `~/.local/state/intellithings/zircon/`.
+The proxy save API also syncs the project to the connected Zircon account.
+Avoid simultaneous browser edits while applying mappings.
 
 ## Remaining work
 
@@ -31,3 +61,9 @@ The dashboard displays HA state. Agent commands must reach the simulator, and re
 - [HA entity contract](../../docs/interfaces/ha-entities.md): existing entities and MCP controls; older proposed lists are marked separately.
 - [MQTT contract](../../docs/interfaces/mqtt.md): existing interfaces; proposed demo section still needs synchronization with the inventory.
 - [Zircon3D documentation](https://zircon3d.com/docs): installation and Designer instructions.
+
+The scoped CSS/JS under `ai/deployment/zircon/` fixes native floating-card text
+width and offsets overlapping cards on wide booth monitors. These assets target
+the installed Zircon 3.0.0 bundle. Rerun `style_zircon_demo.py` after recreating
+the container; a normal container restart preserves them. Original page HTML is
+backed up alongside the floorplan. Check the selectors after upgrading Zircon.
