@@ -53,8 +53,8 @@ cargo build                # build normal sensor firmware
 Demo builds skip starting the PMS5003, LD2410C, and I2C sensor tasks.
 The display, network, and LED initialization still run. Instead of publishing
 sensor readings, the demo MQTT task subscribes at QoS 1 to
-`intellithings/ai/rooms/living_room/summary` using the configured broker and
-credentials. It stores the JSON `text` field in `readings::latest().text`, then
+`intellithings/demo/living_room` (the topic `publish_demo.py` publishes to) using the
+configured broker and credentials. It stores the JSON `text` field in `readings::latest().text`, then
 calls `display::update()` to display the shared snapshot, for example:
 
 ```json
@@ -67,6 +67,11 @@ ignored, and long text is truncated at a UTF-8 character boundary to the display
 512-byte message capacity. `Readings::from_json()` also accepts sensor fields
 using the same names as `to_json()` (such as `temperature_c` and `humidity_pct`).
 Each valid message replaces the shared snapshot; omitted fields become `None`.
+
+The light bar follows the snapshot too: air quality, a new `text` (Unread) and
+`presence` go through the display, and `fan_on` / `light_on` show Fan Speed / Mirror
+Lights (the fan wins when both are on; a missing field counts as off). See
+[`LIGHT_BAR.md`](LIGHT_BAR.md#demo-mode).
 
 ## Current implementation
 

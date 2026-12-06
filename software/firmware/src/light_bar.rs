@@ -80,6 +80,7 @@ use embassy_time::{Duration, Instant, Timer};
 use esp_println::println;
 
 use crate::led::{self, Led};
+use crate::readings::Readings;
 
 /// Brightness ceiling, 0–1. Every pattern is scaled by this, which also limits the strip's
 /// current draw. The companion node uses 0.35 for its 24 LEDs.
@@ -151,6 +152,37 @@ pub fn clear_if(kind: &Pattern) {
             c.set(None);
         }
     });
+}
+
+/// Fan level shown for `fan_on` (0–1); [`Readings`] only says on/off, not the speed.
+const FAN_LEVEL: f32 = 0.6;
+/// Brightness shown for `light_on` (0–1); [`Readings`] has no level or colour.
+const LIGHT_LEVEL: f32 = 0.6;
+
+/// Puts the room's devices from a snapshot on the bar: a running fan as Fan Speed, a light
+/// that's on as Mirror Lights (warm). One override shows at a time, so the fan wins when
+/// both are on. While neither is on, the bar shows the display's pattern (air quality, ...).
+///
+/// `display::update()` calls this with every new snapshot, so the device states only need
+/// to land in [`Readings`]. Unknown (`None`) counts as off, since each snapshot replaces the
+/// whole previous one. Turning a device off only clears its own pattern.
+pub fn show_devices(readings: &Readings) {
+    let fan = readings.fan_on.unwrap_or(false);
+    let light = readings.light_on.unwrap_or(false);
+    let mirror = |level| Pattern::Mirror { colour: WARM, level };
+
+    if fan {
+        // A repeat of the same fan level changes nothing
+        show(Pattern::FanSpeed(FAN_LEVEL), None);
+    } else if light {
+        show(mirror(LIGHT_LEVEL), None);
+    }
+    if !fan {
+        clear_if(&Pattern::FanSpeed(0.0));
+    }
+    if !light {
+        clear_if(&mirror(0.0));
+    }
 }
 
 fn same_kind(a: &Pattern, b: &Pattern) -> bool {

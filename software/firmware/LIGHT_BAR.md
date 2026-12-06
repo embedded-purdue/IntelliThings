@@ -6,7 +6,8 @@ feeding them real data over MQTT.** This doc is for whoever wires that up.
 Status as of Dec 6, 2026: every state in the two design mockups (the "Light Bar" sheet and
 the bar under each screen on the "Screen States" sheet) has a pattern. In the main firmware
 only the sensor-, presence- and clock-driven ones trigger by themselves (Air Color in green,
-Level Meter, Greeting, Night Light, Boot). Everything else is waiting for hub data.
+Level Meter, Greeting, Night Light, Boot). The [demo build](#demo-mode) also shows Unread,
+Fan Speed and Mirror Lights from MQTT. Everything else is waiting for hub data.
 
 ## Where things are
 
@@ -112,6 +113,35 @@ How `show` behaves:
   Wind-down hold their last frame until cleared. Pass a `duration` to end anything else.
 - **Air Alert, Boot and Setup always show through.** The `show` state comes back after them.
   Night doesn't override it, because Sunrise and Wind-down run during night hours.
+
+## Demo mode
+
+`cargo run --release --features demo` builds firmware that skips the sensors and listens on
+`intellithings/demo/living_room` instead (`demo_task` in [`src/mqtt.rs`](src/mqtt.rs)).
+Each message is a whole room snapshot; [`publish_demo.py`](publish_demo.py) sends one.
+`mqtt.rs` only parses it into `Readings`, stores it (`readings::publish`) and calls
+`display::update()`; everything below reads that snapshot. What the light bar does with it:
+
+| Snapshot field | Light bar | Path |
+|---|---|---|
+| air fields (`co2_ppm`, `temperature_c`, ...) | Air Color when all good, else Level Meter | display → director |
+| `text` (changed) | Unread for 2 min | display → director |
+| `presence` | off after 10 min away, Greeting on return | display → director |
+| `fan_on` | Fan Speed at a fixed 60 % (no speed in the snapshot) | `display::update()` → `light_bar::show_devices` |
+| `light_on` | Mirror Lights, warm at 60 % (no colour or level in the snapshot) | `display::update()` → `light_bar::show_devices` |
+
+The fan wins when both are on. While either is on, it hides the air-quality pattern
+underneath; when both are off (or missing) the display's pattern comes back. `washer_on`
+and `dryer_on` are sent but not shown (`Readings` has no field for them).
+
+`fan_on` / `light_on` are ordinary `Readings` fields, so this isn't demo-only: anything that
+puts them in the snapshot (e.g. a future hub message) drives the bar the same way. The
+normal sensor pass leaves them `None`, which counts as off.
+
+```bash
+python publish_demo.py --json room.json   # e.g. {"co2_ppm":1500,"fan_on":true,"presence":true}
+python publish_demo.py --text "Opening a window would help"
+```
 
 ## What the hub sends today
 

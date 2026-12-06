@@ -82,10 +82,12 @@ fn round(x: f32) -> f32 {
     if x >= 0.0 { x + 0.5 } else { x - 0.5 }
 }
 
-/// Hands the latest snapshot to the display task after sensors or MQTT update it.
+/// Hands the latest snapshot to the display task (and the device states to the light bar)
+/// after sensors or MQTT update it.
 pub fn update() {
     let reading = readings::latest();
     SENSOR_WORDS.signal(reading.to_words());
+    crate::light_bar::show_devices(&reading);
     #[cfg(feature = "demo")]
     set_summary(reading.text.as_deref().unwrap_or(""));
 }
