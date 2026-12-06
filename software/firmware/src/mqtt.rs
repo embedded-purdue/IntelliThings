@@ -143,9 +143,9 @@ async fn publish_session(stack: Stack<'static>) -> Result<(), &'static str> {
 }
 
 #[cfg(feature = "demo")]
-const SUMMARY_TOPIC: &str = "intellithings/ai/rooms/living_room/summary";
+const DEMO_TOPIC: &str = "intellithings/demo/living_room";
 
-/// Listens for room summaries published from a central server over MQTT
+/// Listens for readings over mqtt
 #[cfg(feature = "demo")]
 #[embassy_executor::task]
 pub async fn demo_task(stack: Stack<'static>) {
@@ -186,7 +186,7 @@ async fn demo_session(stack: Stack<'static>) -> Result<(), &'static str> {
     .map_err(|_| "MQTT CONNECT timed out")?
     .map_err(|_| "MQTT CONNECT failed")?;
 
-    let topic = TopicFilter::new(MqttString::from_str(SUMMARY_TOPIC).unwrap()).unwrap();
+    let topic = TopicFilter::new(MqttString::from_str(DEMO_TOPIC).unwrap()).unwrap();
     let subscription = SubscriptionOptions::new().at_least_once();
     with_timeout(Duration::from_secs(10), async {
         let packet_id = client
@@ -210,7 +210,7 @@ async fn demo_session(stack: Stack<'static>) -> Result<(), &'static str> {
     })
     .await
     .map_err(|_| "SUBSCRIBE timed out")??;
-    println!("Demo MQTT: listening on {}", SUMMARY_TOPIC);
+    println!("Demo MQTT: listening on {}", DEMO_TOPIC);
 
     let mut next_ping = Instant::now() + Duration::from_secs(15);
     let mut ping_pending = false;
@@ -256,7 +256,7 @@ fn handle_summary(payload: &[u8]) {
     println!(
         "Demo MQTT: received {} bytes on {}",
         payload.len(),
-        SUMMARY_TOPIC
+        DEMO_TOPIC
     );
     match core::str::from_utf8(payload) {
         Ok(json) => println!("Demo MQTT: payload: {:?}", json),

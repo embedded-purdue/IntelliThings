@@ -11,7 +11,7 @@ import sys
 import tomllib
 
 
-DEFAULT_TOPIC = "intellithings/ai/rooms/living_room/summary"
+DEFAULT_TOPIC = "intellithings/demo/living_room"
 DEFAULT_CONFIG = Path(__file__).resolve().parent / ".cargo" / "esp-config.toml"
 
 
@@ -58,6 +58,10 @@ def main():
             pm2_5 = pm1 + random.randint(0, 20)
             pm10 = pm2_5 + random.randint(0, 30)
             payload = {
+                "light_on": random.choice((False, True)),
+                "fan_on": random.choice((False, True)),
+                "washer_on": random.choice((False, True)),
+                "dryer_on": random.choice((False, True)),
                 "temperature_c": round(random.uniform(18.0, 30.0), 1),
                 "humidity_pct": round(random.uniform(30.0, 70.0), 1),
                 "voc_index": random.randint(1, 250),
@@ -67,8 +71,7 @@ def main():
                 "pm1_0_ugm3": pm1,
                 "pm2_5_ugm3": pm2_5,
                 "pm10_ugm3": pm10,
-                "presence": True,
-                "text": "Living room demo: simulated sensor readings.",
+                "presence": random.choice((False, True)),
             }
         if not isinstance(payload, dict):
             parser.error("The JSON payload must be an object")
