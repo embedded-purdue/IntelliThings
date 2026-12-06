@@ -32,10 +32,10 @@ const RESET: PulseCode = PulseCode::new(Level::Low, 16_000, Level::Low, 16_000);
 /// you wire up; a shorter value leaves the extra LEDs dark.
 ///
 /// Each pixel costs 96 bytes of static RAM and ~30 µs per frame with interrupts off.
-pub const PIXELS: usize = 24;
+pub const NUM_LEDS: usize = 26;
 
 /// Pulses for one frame: 24 per pixel, plus reset and end marker.
-const FRAME_LEN: usize = PIXELS * BITS_PER_PIXEL + 2;
+const FRAME_LEN: usize = NUM_LEDS * BITS_PER_PIXEL + 2;
 
 /// The strip's pulse frame, in its own static memory rather than the shared heap:
 /// when it came from the heap, Wi-Fi scans silently dropped access points.
@@ -122,7 +122,7 @@ impl<'d> Led<'d> {
         };
         // A frame takes 30 µs a pixel plus the latch; give up well after that
         // rather than hang with interrupts off.
-        let limit_us = (PIXELS as u64 * 30 + 800) * 2 + 1_000;
+        let limit_us = (NUM_LEDS as u64 * 30 + 800) * 2 + 1_000;
         let frame = &self.frame[..];
         let (result, channel) = critical_section::with(|_| {
             let mut tx = match channel.transmit(frame) {

@@ -223,7 +223,7 @@ pub fn current() -> Pattern {
 /// Renders the current pattern onto the strip forever.
 #[embassy_executor::task]
 pub async fn task(mut led: Led<'static>) {
-    let mut frame = [Rgb::default(); led::PIXELS];
+    let mut frame = [Rgb::default(); led::NUM_LEDS];
     let mut reported = false;
     loop {
         let now = Instant::now().as_millis();

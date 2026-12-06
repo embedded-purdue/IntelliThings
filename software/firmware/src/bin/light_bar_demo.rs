@@ -111,7 +111,7 @@ async fn main(spawner: Spawner) -> ! {
     spawner.spawn(light_bar::task(led).expect("light bar task"));
     println!(
         "Light bar demo: {} pixels, brightness cap {}",
-        led::PIXELS,
+        led::NUM_LEDS,
         light_bar::BRIGHTNESS_CAP
     );
 
@@ -153,7 +153,7 @@ async fn show_all(group: &str, steps: &[Step]) {
 
 /// Rough peak strip current for a pattern over its run, from the engine's estimate.
 fn peak_ma(pattern: &Pattern, secs: u64) -> u32 {
-    let mut frame = [Rgb::default(); led::PIXELS];
+    let mut frame = [Rgb::default(); led::NUM_LEDS];
     (0..secs * 4)
         .map(|q| {
             lightbar::render(pattern, q as f32 / 4.0, light_bar::BRIGHTNESS_CAP, &mut frame);
