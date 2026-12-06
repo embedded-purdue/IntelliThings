@@ -1,4 +1,4 @@
-//! MQTT 5 sensor publishing and demo display summaries.
+//! MQTT 5 sensor publishing, room summaries, and demo readings.
 
 extern crate alloc;
 
@@ -62,7 +62,7 @@ fn get_timestamp() -> Result<heapless::String<32>, &'static str> {
     Ok(timestamp)
 }
 
-/// Share broker authentication between the publisher and demo subscriber.
+/// Share broker authentication between the publisher and subscribers.
 fn connect_options() -> Result<ConnectOptions<'static>, &'static str> {
     let options = ConnectOptions::new().clean_start();
     match (option_env!("MQTT_USER"), option_env!("MQTT_PASSWORD")) {
@@ -142,6 +142,37 @@ async fn publish_session(stack: Stack<'static>) -> Result<(), &'static str> {
     }
 }
 
+const SUMMARY_TOPIC: &str = "intellithings/ai/rooms/living_room/summary";
+const INFERENCE_STATUS_TOPIC: &str = "intellithings/ai/inference_status";
+
+/// Receives inference status and controls the LED animation hooks.
+#[embassy_executor::task]
+pub async fn inference_status_task(stack: Stack<'static>) {
+    loop {
+        stack.wait_config_up().await;
+        if let Err(error) =
+            subscribe_session(stack, INFERENCE_STATUS_TOPIC, handle_inference_status).await
+        {
+            println!("Inference status MQTT failed: {}", error);
+        }
+        Timer::after(Duration::from_secs(5)).await;
+    }
+}
+
+/// Receives AI summaries independently of local or demo sensor readings.
+#[embassy_executor::task]
+pub async fn summary_task(stack: Stack<'static>) {
+    // Loop only for when connection or subscription fails
+    // subsribe_session will only be exited when this is some failure
+    loop {
+        stack.wait_config_up().await;
+        if let Err(error) = subscribe_session(stack, SUMMARY_TOPIC, handle_summary).await {
+            println!("Summary MQTT failed: {}", error);
+        }
+        Timer::after(Duration::from_secs(5)).await;
+    }
+}
+
 #[cfg(feature = "demo")]
 const DEMO_TOPIC: &str = "intellithings/demo/living_room";
 
@@ -149,17 +180,23 @@ const DEMO_TOPIC: &str = "intellithings/demo/living_room";
 #[cfg(feature = "demo")]
 #[embassy_executor::task]
 pub async fn demo_task(stack: Stack<'static>) {
+    // Loop only for when connection or subscription fails
+    // subsribe_session will only be exited when this is some failure
     loop {
         stack.wait_config_up().await;
-        if let Err(error) = demo_session(stack).await {
+        if let Err(error) = subscribe_session(stack, DEMO_TOPIC, handle_demo_readings).await {
             println!("Demo MQTT failed: {}", error);
         }
         Timer::after(Duration::from_secs(5)).await;
     }
 }
 
-#[cfg(feature = "demo")]
-async fn demo_session(stack: Stack<'static>) -> Result<(), &'static str> {
+// Only returns on error
+async fn subscribe_session(
+    stack: Stack<'static>,
+    topic_path: &str,
+    handle_message: fn(&[u8]),
+) -> Result<(), &'static str> {
     use core::num::NonZero;
     use embassy_time::Instant;
     use rust_mqtt::{client::options::SubscriptionOptions, config::KeepAlive, types::TopicFilter};
@@ -186,7 +223,7 @@ async fn demo_session(stack: Stack<'static>) -> Result<(), &'static str> {
     .map_err(|_| "MQTT CONNECT timed out")?
     .map_err(|_| "MQTT CONNECT failed")?;
 
-    let topic = TopicFilter::new(MqttString::from_str(DEMO_TOPIC).unwrap()).unwrap();
+    let topic = TopicFilter::new(MqttString::from_str(topic_path).unwrap()).unwrap();
     let subscription = SubscriptionOptions::new().at_least_once();
     with_timeout(Duration::from_secs(10), async {
         let packet_id = client
@@ -203,14 +240,14 @@ async fn demo_session(stack: Stack<'static>) -> Result<(), &'static str> {
                     };
                 }
                 // Retained publications can arrive before SUBACK.
-                Event::Publish(message) => handle_summary(message.message.as_bytes()),
+                Event::Publish(message) => handle_message(message.message.as_bytes()),
                 _ => {}
             }
         }
     })
     .await
     .map_err(|_| "SUBSCRIBE timed out")??;
-    println!("Demo MQTT: listening on {}", DEMO_TOPIC);
+    println!("MQTT: listening on {}", topic_path);
 
     let mut next_ping = Instant::now() + Duration::from_secs(15);
     let mut ping_pending = false;
@@ -241,7 +278,7 @@ async fn demo_session(stack: Stack<'static>) -> Result<(), &'static str> {
                     .map_err(|_| "MQTT body receive timed out")?
                     .map_err(|_| "MQTT body receive failed")?
                 {
-                    Event::Publish(message) => handle_summary(message.message.as_bytes()),
+                    Event::Publish(message) => handle_message(message.message.as_bytes()),
                     Event::Pingresp => ping_pending = false,
                     _ => {}
                 }
@@ -251,8 +288,59 @@ async fn demo_session(stack: Stack<'static>) -> Result<(), &'static str> {
     }
 }
 
-#[cfg(feature = "demo")]
+fn handle_inference_status(payload: &[u8]) {
+    #[derive(serde::Deserialize)]
+    enum State {
+        #[serde(rename = "start thinking")]
+        StartThinking,
+        #[serde(rename = "stop thinking")]
+        StopThinking,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct InferenceStatus {
+        state: State,
+    }
+
+    let mut scratch = [0; 2048];
+    match serde_json_core::from_slice_escaped::<InferenceStatus>(payload, &mut scratch) {
+        Ok((
+            InferenceStatus {
+                state: State::StartThinking,
+            },
+            _,
+        )) => crate::led::start_animation(),
+        Ok((
+            InferenceStatus {
+                state: State::StopThinking,
+            },
+            _,
+        )) => crate::led::stop_animation(),
+        Err(error) => println!(
+            "Inference status MQTT: ignoring invalid status JSON: {:?}",
+            error
+        ),
+    }
+}
+
 fn handle_summary(payload: &[u8]) {
+    #[derive(serde::Deserialize)]
+    struct Summary {
+        #[serde(deserialize_with = "readings::deserialize_text")]
+        text: Option<heapless::String<{ companion_ui::model::MAX_TEXT }>>,
+    }
+
+    // The unescape buffer must fit the received string before it is truncated.
+    let mut scratch = [0; 2048];
+    match serde_json_core::from_slice_escaped::<Summary>(payload, &mut scratch) {
+        Ok((Summary { text: Some(text) }, _)) => crate::display::set_summary(&text),
+        Ok(_) => println!("Summary MQTT: ignoring summary without text"),
+        Err(error) => println!("Summary MQTT: ignoring invalid summary JSON: {:?}", error),
+    }
+}
+
+#[cfg(feature = "demo")]
+fn handle_demo_readings(payload: &[u8]) {
     println!(
         "Demo MQTT: received {} bytes on {}",
         payload.len(),
@@ -265,6 +353,9 @@ fn handle_summary(payload: &[u8]) {
     match readings::Readings::from_json(payload) {
         Ok(snapshot) => {
             println!("Demo MQTT: parsed readings: {:?}", snapshot);
+            if let Some(text) = &snapshot.text {
+                crate::display::set_summary(text);
+            }
             readings::publish(&snapshot);
             crate::display::update();
         }
