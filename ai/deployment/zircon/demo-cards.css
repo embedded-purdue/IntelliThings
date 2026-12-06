@@ -1,0 +1,29 @@
+/* Zircon 3.0.0 detailed sensor-card class; scoped to floating cards only. */
+.css-lq8mad {
+  box-sizing: border-box;
+  width: 210px !important;
+  max-width: 210px;
+  padding: 10px 12px !important;
+  gap: 5px !important;
+  background: rgba(255,255,255,.96) !important;
+  color: #23354a;
+  border: 1px solid rgba(112,135,158,.24);
+  border-radius: 10px !important;
+  box-shadow: 0 4px 18px rgba(25,42,62,.12);
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.css-lq8mad > div:first-child { font-weight: 650; color: #183b59; }
+.css-lq8mad > div:nth-child(n+2) { font-size: 11px; color: #536477; }
+.css-lq8mad > div { width: 100%; }
+.css-lq8mad .css-17w1rb5 { min-width: 0; flex: 1; }
+.css-lq8mad svg { display: none; }
+.css-lq8mad:has(> div:only-child) { width: 176px !important; padding: 7px 10px !important; }
+.css-lq8mad[data-empty-request="true"] > div:last-child { display: none; }
+@media (min-width: 1400px) {
+  .css-lq8mad[data-demo-room="home"] { transform: translate(-150px, -120px); }
+  .css-lq8mad[data-demo-room="office"] { transform: translate(140px, -40px); }
+  .css-lq8mad[data-demo-room="laundry"] { transform: translate(-30px, 65px); }
+}
+.css-lq8mad[data-demo-room="home"] { width: 280px !important; max-width: 280px; }
