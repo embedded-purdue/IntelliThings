@@ -77,7 +77,7 @@ class IntentControllerTests(unittest.IsolatedAsyncioTestCase):
             await controller.discover({'fetched_at': 'now', 'context': ''})
             session.list_tools.assert_not_called()
             self.assertEqual(controller.inventory['visible_actuators'], [])
-            call = {'function': {'name': demo_intents.TOOL, 'arguments': json.dumps({
+            call = {'id': 'intent-1', 'function': {'name': demo_intents.TOOL, 'arguments': json.dumps({
                 'entity_id': 'switch.requested_fan', 'value': 'on'})}}
             result = await controller.execute(call)
             self.assertFalse(result['actual_device_changed'])

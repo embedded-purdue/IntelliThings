@@ -90,13 +90,34 @@ class Controller:
     def save_actions(self):
         write_json(self.output_dir / "actions.json", {"updated_at": timestamp(), "actions": self.actions})
 
-    async def execute(self, call):
+    def validate(self, call):
+        """Validate a proposed action without executing or journaling it."""
+        if not isinstance(call, dict) or not isinstance(call.get("id"), str) or not call["id"]:
+            raise ValueError("Tool call requires an ID")
         function = call.get("function", {})
+        if not isinstance(function, dict):
+            raise ValueError("Invalid tool function")
         args = json.loads(function.get("arguments", "{}"))
         if function.get('name') == demo_intents.TOOL and self.inventory.get('mode') == 'intent_only':
             if self.actions:
                 raise ValueError('Only one requested change is allowed per cycle')
             demo_intents.service_call(args, self.inventory['requested_state_controls'])
+            return args
+        if function.get("name") != TURN_ON or not self.tools:
+            raise ValueError("Tool is not permitted")
+        if not isinstance(args, dict) or set(args) != {"name", "domain"}:
+            raise ValueError("A precise actuator name and domain are required")
+        matches = [a for a in self.inventory["visible_actuators"]
+                   if args["name"] == a["name"] and args["domain"] == [a["domain"]]]
+        if len(matches) != 1:
+            raise ValueError("Actuator is not configured and visible in MCP context")
+        if self.actions:
+            raise ValueError("Only one actuator call is allowed per cycle")
+        return args
+
+    async def execute(self, call):
+        args = self.validate(call)
+        if call['function']['name'] == demo_intents.TOOL:
             record = {'tool': demo_intents.TOOL, 'arguments': args,
                       'started_at': timestamp(), 'status': 'pending'}
             self.actions.append(record)
@@ -110,16 +131,6 @@ class Controller:
                 raise
             finally:
                 self.save_actions()
-        if function.get("name") != TURN_ON or not self.tools:
-            raise ValueError("Tool is not permitted")
-        if not isinstance(args, dict) or set(args) != {"name", "domain"}:
-            raise ValueError("A precise actuator name and domain are required")
-        matches = [a for a in self.inventory["visible_actuators"]
-                   if args["name"] == a["name"] and args["domain"] == [a["domain"]]]
-        if len(matches) != 1:
-            raise ValueError("Actuator is not configured and visible in MCP context")
-        if self.actions:
-            raise ValueError("Only one actuator call is allowed per cycle")
         record = {"tool": TURN_ON, "arguments": args, "started_at": timestamp(), "status": "pending"}
         self.actions.append(record)
         self.save_actions()  # Persist intent before performing a side effect.
