@@ -73,6 +73,15 @@ missing or null `text` values are ignored. Empty text clears the summary. Long
 text is truncated at a UTF-8 character boundary to the display's 512-byte message
 capacity. The subscriber accepts MQTT packets up to 2048 bytes.
 
+## Inference status
+
+Both normal and demo builds also subscribe at QoS 1 to
+`intellithings/ai/inference_status`. A payload of `{"state":"start thinking"}`
+calls `led::start_animation()`, and `{"state":"stop thinking"}` calls
+`led::stop_animation()`. These are placeholder functions that currently log the
+requested action. Invalid JSON, missing states, and unknown states are ignored.
+The task keeps listening and reconnects after failures.
+
 ## Current implementation
 
 - `src/bin/main.rs`: hardware, heap, and RTOS initialization; async entry point.
@@ -101,8 +110,9 @@ WIFI_PASSWORD = { value = "your-password", force = true }
 ```
 
 The firmware connects with DHCP and sends one ICMP echo request to `8.8.8.8`,
-with a three-second timeout. The network stack has five socket slots for DHCP,
-DNS, ping/SNTP, sensor MQTT, and room-summary MQTT. Increase the capacity if adding more simultaneously active
+with a three-second timeout. The network stack has six socket slots for DHCP,
+DNS, ping/SNTP, sensor MQTT, room-summary MQTT, and inference-status MQTT.
+Increase the capacity if adding more simultaneously active
 sockets.
 
 Flash and monitor with `cargo run`; the serial output should show `Wi-Fi

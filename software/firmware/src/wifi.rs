@@ -17,8 +17,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 
 // Network resources for DHCP, diagnostics, and MQTT TCP.
 // DHCP and DNS each keep a socket occupied; ping/SNTP need a third.
-// MQTT publishing (or demo readings) and room summaries each need their own TCP socket.
-static NET_RESOURCES: StaticCell<StackResources<5>> = StaticCell::new();
+// MQTT publishing (or demo readings), room summaries, and inference status each need a TCP socket.
+static NET_RESOURCES: StaticCell<StackResources<6>> = StaticCell::new();
 
 static ICMP_RX_META: StaticCell<[PacketMetadata; 1]> = StaticCell::new();
 static ICMP_TX_META: StaticCell<[PacketMetadata; 1]> = StaticCell::new();

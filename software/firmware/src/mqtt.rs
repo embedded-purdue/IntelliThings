@@ -143,10 +143,27 @@ async fn publish_session(stack: Stack<'static>) -> Result<(), &'static str> {
 }
 
 const SUMMARY_TOPIC: &str = "intellithings/ai/rooms/living_room/summary";
+const INFERENCE_STATUS_TOPIC: &str = "intellithings/ai/inference_status";
+
+/// Receives inference status and controls the LED animation hooks.
+#[embassy_executor::task]
+pub async fn inference_status_task(stack: Stack<'static>) {
+    loop {
+        stack.wait_config_up().await;
+        if let Err(error) =
+            subscribe_session(stack, INFERENCE_STATUS_TOPIC, handle_inference_status).await
+        {
+            println!("Inference status MQTT failed: {}", error);
+        }
+        Timer::after(Duration::from_secs(5)).await;
+    }
+}
 
 /// Receives AI summaries independently of local or demo sensor readings.
 #[embassy_executor::task]
 pub async fn summary_task(stack: Stack<'static>) {
+    // Loop only for when connection or subscription fails
+    // subsribe_session will only be exited when this is some failure
     loop {
         stack.wait_config_up().await;
         if let Err(error) = subscribe_session(stack, SUMMARY_TOPIC, handle_summary).await {
@@ -163,6 +180,8 @@ const DEMO_TOPIC: &str = "intellithings/demo/living_room";
 #[cfg(feature = "demo")]
 #[embassy_executor::task]
 pub async fn demo_task(stack: Stack<'static>) {
+    // Loop only for when connection or subscription fails
+    // subsribe_session will only be exited when this is some failure
     loop {
         stack.wait_config_up().await;
         if let Err(error) = subscribe_session(stack, DEMO_TOPIC, handle_demo_readings).await {
@@ -172,6 +191,7 @@ pub async fn demo_task(stack: Stack<'static>) {
     }
 }
 
+// Only returns on error
 async fn subscribe_session(
     stack: Stack<'static>,
     topic_path: &str,
@@ -265,6 +285,41 @@ async fn subscribe_session(
             }
             Err(_) => continue,
         }
+    }
+}
+
+fn handle_inference_status(payload: &[u8]) {
+    #[derive(serde::Deserialize)]
+    enum State {
+        #[serde(rename = "start thinking")]
+        StartThinking,
+        #[serde(rename = "stop thinking")]
+        StopThinking,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct InferenceStatus {
+        state: State,
+    }
+
+    let mut scratch = [0; 2048];
+    match serde_json_core::from_slice_escaped::<InferenceStatus>(payload, &mut scratch) {
+        Ok((
+            InferenceStatus {
+                state: State::StartThinking,
+            },
+            _,
+        )) => crate::led::start_animation(),
+        Ok((
+            InferenceStatus {
+                state: State::StopThinking,
+            },
+            _,
+        )) => crate::led::stop_animation(),
+        Err(error) => println!(
+            "Inference status MQTT: ignoring invalid status JSON: {:?}",
+            error
+        ),
     }
 }
 

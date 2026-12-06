@@ -20,6 +20,16 @@ const RESET: PulseCode = PulseCode::new(Level::Low, 16_000, Level::Low, 16_000);
 /// Value to fill a new frame buffer with; `Led::new` overwrites it.
 pub const BLANK: PulseCode = ZERO;
 
+/// Placeholder hook for starting the thinking animation.
+pub fn start_animation() {
+    esp_println::println!("LED: start thinking animation (placeholder)");
+}
+
+/// Placeholder hook for stopping the thinking animation.
+pub fn stop_animation() {
+    esp_println::println!("LED: stop thinking animation (placeholder)");
+}
+
 /// Pulses a frame needs for `pixel_count` pixels: 24 per pixel, plus reset and end marker.
 pub const fn frame_len(pixel_count: usize) -> usize {
     pixel_count * BITS_PER_PIXEL + 2

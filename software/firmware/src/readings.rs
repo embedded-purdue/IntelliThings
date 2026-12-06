@@ -24,6 +24,7 @@ pub fn publish(readings: &Readings) {
 }
 
 /// Copies the snapshot so callers can use it without holding the lock.
+/// Valid for both demo and normal mode
 pub fn latest() -> Readings {
     LATEST.lock(|latest| latest.borrow().clone())
 }
