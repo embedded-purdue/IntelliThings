@@ -40,6 +40,10 @@ async fn network_task(spawner: Spawner, wifi: WIFI<'static>) {
     let (_wifi_controller, stack) = wifi::setup(spawner, wifi).await;
     // .expect() is safe here since a panic restarts the device
     spawner.spawn(sntp::task(stack).expect("Failed to prepare SNTP task"));
+    spawner.spawn(mqtt::summary_task(stack).expect("Failed to prepare summary MQTT task"));
+    spawner.spawn(
+        mqtt::inference_status_task(stack).expect("Failed to prepare inference status MQTT task"),
+    );
     #[cfg(feature = "demo")]
     spawner.spawn(mqtt::demo_task(stack).expect("Failed to prepare demo MQTT task"));
     #[cfg(not(feature = "demo"))]

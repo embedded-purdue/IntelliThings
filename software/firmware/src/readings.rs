@@ -26,6 +26,7 @@ pub fn publish(readings: &Readings) {
 }
 
 /// Copies the snapshot so callers can use it without holding the lock.
+/// Valid for both demo and normal mode
 pub fn latest() -> Readings {
     LATEST.lock(|latest| latest.borrow().clone())
 }
@@ -107,7 +108,7 @@ impl Readings {
     }
 }
 
-fn deserialize_text<'de, D>(
+pub(crate) fn deserialize_text<'de, D>(
     deserializer: D,
 ) -> Result<Option<heapless::String<{ companion_ui::model::MAX_TEXT }>>, D::Error>
 where
