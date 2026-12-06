@@ -152,7 +152,7 @@ async fn run(bus: RefCell<I2c<'static, Async>>) {
         readings.presence = sensors::ld2410c::presence();
     
         readings::publish(&readings);
-        display::publish(&readings);
+        display::update();
     
         Timer::after(Duration::from_secs(1)).await;
     }

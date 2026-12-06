@@ -15,6 +15,8 @@ use esp_hal::{Async, uart::UartTx};
 use esp_println::println;
 use static_cell::ConstStaticCell;
 
+use crate::readings;
+
 /// Sent for a reading that's missing or faulted; the tile shows "Waiting".
 pub const NO_READING: u16 = 0x8000;
 
@@ -25,6 +27,19 @@ const FRAME_MS: u64 = 50;
 static SENSOR_WORDS: Signal<CriticalSectionRawMutex, [u16; 10]> = Signal::new();
 /// Latest clock from SNTP: Unix time (high word, low word) and the UTC offset in minutes.
 static CLOCK_WORDS: Signal<CriticalSectionRawMutex, [u16; 3]> = Signal::new();
+
+#[cfg(feature = "demo")]
+static SUMMARY_WORDS: Signal<CriticalSectionRawMutex, [u16; vp_map::MESSAGE_TEXT_WORDS]> = Signal::new();
+
+/// Queues the bounded summary from the shared snapshot for the display task.
+#[cfg(feature = "demo")]
+fn set_summary(text: &str) {
+    let mut words = [0; vp_map::MESSAGE_TEXT_WORDS];
+    for (i, byte) in text.as_bytes().iter().enumerate() {
+        words[i / 2] |= (*byte as u16) << if i % 2 == 0 { 8 } else { 0 };
+    }
+    SUMMARY_WORDS.signal(words);
+}
 
 // Too big for a task's stack: the UI keeps a copy of the panel's drawing memory
 static UI: ConstStaticCell<Ui> = ConstStaticCell::new(Ui::new());
@@ -65,9 +80,12 @@ fn round(x: f32) -> f32 {
     if x >= 0.0 { x + 0.5 } else { x - 0.5 }
 }
 
-/// Hands the latest readings to the display task. Call once per sensor pass.
-pub fn publish(readings: &Readings) {
-    SENSOR_WORDS.signal(readings.to_words());
+/// Hands the latest snapshot to the display task after sensors or MQTT update it.
+pub fn update() {
+    let reading = readings::latest();
+    SENSOR_WORDS.signal(reading.to_words());
+    #[cfg(feature = "demo")]
+    set_summary(reading.text.as_deref().unwrap_or(""));
 }
 
 /// Sets the display clock. The display keeps counting from here, so call it once per sync.
@@ -101,6 +119,13 @@ pub async fn task(tx: UartTx<'static, Async>) {
             && let Err(err) = inputs.write(vp_map::UNIX_TIME, &words, now)
         {
             println!("Display refused the clock: {:?}", err);
+        }
+
+        #[cfg(feature = "demo")]
+        if let Some(words) = SUMMARY_WORDS.try_take()
+            && let Err(err) = inputs.write(vp_map::MESSAGE_TEXT, &words, now)
+        {
+            println!("Display refused the summary: {:?}", err);
         }
 
         inputs.apply(&mut model, &mut director.settings, now);

@@ -23,6 +23,10 @@ path  = "./src/bin/led_strip_test.rs"
 test  = false
 bench = false
 
+[features]
+default = []
+demo = []
+
 [dependencies]
 esp-hal = { version = "~1.2.2", features = ["esp32c6", "unstable"] }
 

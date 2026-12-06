@@ -15,7 +15,7 @@ use static_cell::StaticCell;
 // Wiring: GPIO10 -> level shifter -> strip DIN; ESP32 and strip share GND.
 // Supply the strip with external 5 V. Connect at DIN (follow the strip arrows).
 // Set this to the number of addressable pixels, which can differ from LED count.
-const LED_COUNT: usize = 160;
+const LED_COUNT: usize = 26;
 const BRIGHTNESS: u8 = 50;
 // Set false to restore the normal LED strip test after measuring GPIO10.
 const GPIO10_HIGH_TEST: bool = false;
@@ -78,6 +78,7 @@ fn send<'a>(channel: Channel<'a, Blocking, Tx>, frame: &[PulseCode]) -> Channel<
 #[esp_hal::main]
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
+    let pin = peripherals.GPIO18;
     let delay = Delay::new();
     if GPIO10_HIGH_TEST {
         let _pin = Output::new(peripherals.GPIO10, Level::High, OutputConfig::default());
@@ -102,7 +103,7 @@ fn main() -> ! {
         .channel0
         .configure_tx(&config)
         .unwrap()
-        .with_pin(peripherals.GPIO10);
+        .with_pin(pin);
     let frame = FRAME.init_with(|| [PulseCode::end_marker(); FRAME_LEN]);
 
     // Let the strip power settle while DIN is held low, then clear every pixel.
