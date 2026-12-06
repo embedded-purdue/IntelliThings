@@ -115,6 +115,56 @@ subscribe to these yet.**
 > **Open discussion:** should the nodes subscribe to `intellithings/ai/inference_status` and
 > show the display's "thinking" line? If so, which text should it show?
 
+### Software handoff: whole-home summary
+
+Connect to the project Pi broker at `192.168.1.2:1883` using the team's MQTT
+credentials, and subscribe to **`intellithings/ai/summary`** at QoS 1. Parse the
+UTF-8 JSON `text` field for display and `ts` for the generation time (ISO 8601 UTC).
+The message is retained, so subscribing after a reconnect returns the latest summary.
+The current timer runs approximately every five minutes; each successful cycle
+publishes a new summary. A failed cycle leaves the previous retained message intact,
+so use `ts` to detect stale text. Duplicate delivery is possible with QoS 1.
+
+Example payload (illustrative):
+
+```json
+{"text":"Kitchen occupied; air quality is good across the home.","ts":"2026-12-06T19:20:00+00:00"}
+```
+
+This is the whole-home topic; `intellithings/<node_id>/display` carries that node's
+room summary. HA exposes the home summary as `sensor.ai_summary_overall` and also
+updates the legacy helper `input_text.ai_summary_overall`.
+
+## AI room summaries and inference status
+
+The AI pipeline publishes the following at QoS 1 with retention:
+
+| Topic | Payload |
+|---|---|
+| `intellithings/ai/summary` | `{"text":"Overall assessment","ts":"<ISO8601>"}` |
+| `intellithings/ai/rooms/<room_key>/summary` | `{"text":"Room assessment","ts":"<ISO8601>"}` |
+| `intellithings/ai/inference_status` | `{"state":"start thinking","ts":"<ISO8601>"}` or `stop thinking` |
+
+Room keys come from the areas in fresh HA context, normalized to lowercase with
+underscores (for example `Second Bedroom` becomes `second_bedroom`). Subscribe to
+`intellithings/ai/rooms/+/summary` for every room. Room text is at most 60 characters;
+overall text is at most 255. Configured displays receive copies of their room's
+summary. Consumers should check `ts`: a failed cycle leaves retained summaries
+unchanged. See [HA entity setup](../../ai/deployment/home_assistant/README.md).
+
+## Demo requested-state helpers (intent only)
+
+| Topic | Payload | Meaning |
+|---|---|---|
+| `intellithings/demo/requests/<room>/<field>` | `on` / `off`, an enum string, or a numeric string | Requested helper state, not an observed device state |
+| `intellithings/ai/intents/<room>` | `{"text":"Requested …","ts":"<ISO8601>"}` | Latest confirmed AI request for the room |
+
+Both use QoS 1 and retention. The initial latest-request message can contain only
+`{"text":"No AI request recorded"}`. These topics do not command the demo master
+or physical devices. Requests persist across scenario changes. Room keys here
+follow the demo inventory (`master_bedroom`), while AI summary room keys follow
+HA areas (`bedroom`). See [helper setup](../../ai/deployment/home_assistant/README.md).
+
 ## Reserved: `intellithings/emulator/#`
 
 Used only by the emulator ESP32's control channel (see `ai/emulator/README.md`). Real nodes

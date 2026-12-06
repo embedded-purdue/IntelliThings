@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from agent import inference, pipeline
+from agent import inference, pipeline, demo_intents
 from fixtures import ROOM_SUMMARIES
 from test_control import CALL, CONTEXT, session
 
@@ -29,7 +29,7 @@ SUMMARY = json.dumps({"summary": "Comfortable", "room_summaries": ROOM_SUMMARIES
 
 
 class GenAITests(unittest.IsolatedAsyncioTestCase):
-    async def run_inference(self, handler, *, key="purdue-key", timeout=2, mcp=None):
+    async def run_inference(self, handler, *, key="purdue-key", timeout=2, mcp=None, context=CONTEXT):
         real_client = httpx.AsyncClient
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -42,7 +42,7 @@ class GenAITests(unittest.IsolatedAsyncioTestCase):
                               real_client(transport=httpx.MockTransport(handler), **kw)), \
                  patch.object(inference, "connect", connect):
                 result = await pipeline.run_inference(
-                    {"context": CONTEXT, "fetched_at": "now"}, root, prompt,
+                    {"context": context, "fetched_at": "now"}, root, prompt,
                     "router-key", "router-model", timeout, 2048,
                     mcp_url="test" if mcp else None,
                     genai_api_key=key, genai_model="gpt-oss:120b")
@@ -220,3 +220,48 @@ class GenAITests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await self.run_inference(handler)
         self.assertEqual(seen, ["genai.rcac.purdue.edu"])
+
+    async def test_fallback_preserves_dynamic_room_coverage(self):
+        context = CONTEXT + "\n- names: Bathroom CO2\n  domain: sensor\n  state: '800'\n  areas: Bathroom\n"
+        seen = []
+        expected = {**ROOM_SUMMARIES, 'bathroom': 'Air quality looks good'}
+        def handler(request):
+            seen.append(request.url.host)
+            body = json.loads(request.content)
+            schema = body['response_format']['json_schema']['schema']
+            self.assertIn('bathroom', schema['properties']['room_summaries']['required'])
+            content = SUMMARY if len(seen) == 1 else json.dumps({
+                'summary': 'All rooms assessed', 'room_summaries': expected})
+            return httpx.Response(200, json=reply(content))
+        code, files = await self.run_inference(handler, context=context)
+        self.assertEqual(code, 0)
+        self.assertEqual(seen, ['genai.rcac.purdue.edu', 'openrouter.ai'])
+        self.assertEqual(files['inference.json']['recommendation']['room_summaries'], expected)
+
+    async def test_demo_intent_executes_once_across_provider_fallback(self):
+        controls = [{'entity_id': 'switch.requested_fan', 'domain': 'switch'}]
+        call = {'id': 'demo-1', 'type': 'function', 'function': {
+            'name': demo_intents.TOOL,
+            'arguments': json.dumps({'entity_id': 'switch.requested_fan', 'value': 'on'})}}
+        seen = []
+        def handler(request):
+            seen.append(request.url.host)
+            if len(seen) == 1:
+                return httpx.Response(200, json=reply(calls=[call]))
+            if len(seen) == 2:
+                return httpx.Response(503)
+            body = json.loads(request.content)
+            self.assertEqual(body['tool_choice'], 'none')
+            outcome = json.loads(body['messages'][-1]['content'])
+            self.assertEqual(outcome['status'], 'intent_recorded')
+            self.assertFalse(outcome['actual_device_changed'])
+            return httpx.Response(200, json=reply(SUMMARY))
+        with patch.dict(os.environ, {'DEMO_INTENTS_ENABLED': '1'}), \
+             patch.object(demo_intents, 'discover', AsyncMock(return_value=(controls, [{'type': 'function'}]))), \
+             patch.object(demo_intents, 'execute', AsyncMock(return_value={
+                 'status': 'intent_recorded', 'actual_device_changed': False})) as execute:
+            code, files = await self.run_inference(handler, mcp=session())
+        self.assertEqual(code, 0)
+        execute.assert_awaited_once()
+        self.assertEqual(len(files['inference.json']['actions']), 1)
+        self.assertEqual(seen, ['genai.rcac.purdue.edu', 'genai.rcac.purdue.edu', 'openrouter.ai'])

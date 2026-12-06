@@ -1,11 +1,13 @@
 """Discover MCP controls and restrict execution to configured, visible actuators."""
 
 import json
+import os
 from pathlib import Path
 
 import yaml
 
 from agent.storage import timestamp, write_json
+from agent import demo_intents
 
 TURN_ON = "intent__HassTurnOn"
 CONFIG = Path(__file__).resolve().parents[1] / "config/allowed_actuators.json"
@@ -43,6 +45,15 @@ class Controller:
         self.actions = []
 
     async def discover(self, snapshot):
+        if os.getenv('DEMO_INTENTS_ENABLED') == '1':
+            controls, self.tools = await demo_intents.discover()
+            self.inventory = {'requested_state_controls': controls,
+                              'mode': 'intent_only', 'visible_actuators': []}
+            write_json(self.output_dir / 'actuators.json', {
+                'input_fetched_at': snapshot['fetched_at'], **self.inventory,
+                'llm_tools': self.tools})
+            self.save_actions()
+            return
         advertised = []
         cursor = None
         while True:
@@ -87,6 +98,11 @@ class Controller:
         if not isinstance(function, dict):
             raise ValueError("Invalid tool function")
         args = json.loads(function.get("arguments", "{}"))
+        if function.get('name') == demo_intents.TOOL and self.inventory.get('mode') == 'intent_only':
+            if self.actions:
+                raise ValueError('Only one requested change is allowed per cycle')
+            demo_intents.service_call(args, self.inventory['requested_state_controls'])
+            return args
         if function.get("name") != TURN_ON or not self.tools:
             raise ValueError("Tool is not permitted")
         if not isinstance(args, dict) or set(args) != {"name", "domain"}:
@@ -101,6 +117,20 @@ class Controller:
 
     async def execute(self, call):
         args = self.validate(call)
+        if call['function']['name'] == demo_intents.TOOL:
+            record = {'tool': demo_intents.TOOL, 'arguments': args,
+                      'started_at': timestamp(), 'status': 'pending'}
+            self.actions.append(record)
+            self.save_actions()
+            try:
+                result = await demo_intents.execute(args, self.inventory['requested_state_controls'])
+                record.update(status=result['status'], result=result)
+                return result
+            except BaseException:
+                record['status'] = 'unknown'
+                raise
+            finally:
+                self.save_actions()
         record = {"tool": TURN_ON, "arguments": args, "started_at": timestamp(), "status": "pending"}
         self.actions.append(record)
         self.save_actions()  # Persist intent before performing a side effect.
