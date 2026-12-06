@@ -134,7 +134,7 @@ async fn main(spawner: Spawner) -> ! {
 
     // Light bar on GPIO10. The display task picks its pattern from the same state as the screen.
     // A strip that fails to start only loses the light bar, so carry on without it.
-    match Led::new(peripherals.RMT, peripherals.GPIO10) {
+    match Led::new(peripherals.RMT, peripherals.GPIO18) {
         Ok(led) => spawner.spawn(light_bar::task(led).expect("light bar task")),
         Err(err) => println!("LED strip start error: {:?}; continuing without it", err),
     }

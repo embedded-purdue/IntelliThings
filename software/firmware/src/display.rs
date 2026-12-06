@@ -43,6 +43,24 @@ pub fn set_summary(text: &str) {
     SUMMARY_WORDS.signal(words);
 }
 
+/// What the screen says while the agent works. Empty text clears it.
+const THINKING_TEXT: &str = "Thinking…";
+
+static THINKING_STATE: Signal<CriticalSectionRawMutex, [u16; vp_map::THINKING_WORDS]> =
+    Signal::new();
+
+/// Shows or clears the agent's thinking state. On Home the screen shows a thinking line and
+/// the light bar plays Thinking. A new summary also ends it (the display clears it itself).
+pub fn set_thinking(thinking: bool) {
+    let mut words = [0; vp_map::THINKING_WORDS];
+    if thinking {
+        for (i, byte) in THINKING_TEXT.as_bytes().iter().enumerate() {
+            words[i / 2] |= (*byte as u16) << if i % 2 == 0 { 8 } else { 0 };
+        }
+    }
+    THINKING_STATE.signal(words);
+}
+
 // Too big for a task's stack: the UI keeps a copy of the panel's drawing memory
 static UI: ConstStaticCell<Ui> = ConstStaticCell::new(Ui::new());
 static INPUTS: ConstStaticCell<Inputs> = ConstStaticCell::new(Inputs::new());
@@ -88,8 +106,6 @@ pub fn update() {
     let reading = readings::latest();
     SENSOR_WORDS.signal(reading.to_words());
     crate::light_bar::show_devices(&reading);
-    #[cfg(feature = "demo")]
-    set_summary(reading.text.as_deref().unwrap_or(""));
 }
 
 /// Sets the display clock. The display keeps counting from here, so call it once per sync.
@@ -125,6 +141,13 @@ pub async fn task(tx: UartTx<'static, Async>) {
             && let Err(err) = inputs.write(vp_map::UNIX_TIME, &words, now)
         {
             println!("Display refused the clock: {:?}", err);
+        }
+
+        // Before the summary: a summary arriving in the same frame should end the thinking
+        if let Some(words) = THINKING_STATE.try_take()
+            && let Err(err) = inputs.write(vp_map::THINKING, &words, now)
+        {
+            println!("Display refused the thinking state: {:?}", err);
         }
 
         if let Some(words) = SUMMARY_WORDS.try_take()

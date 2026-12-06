@@ -1,13 +1,14 @@
 # Light bar: handoff
 
-The 24-pixel WS2812B light bar under the display. **The animations are done; what's left is
+The WS2812B light bar (`led::NUM_LEDS` pixels, 26 today) under the display. **The animations are done; what's left is
 feeding them real data over MQTT.** This doc is for whoever wires that up.
 
 Status as of Dec 6, 2026: every state in the two design mockups (the "Light Bar" sheet and
 the bar under each screen on the "Screen States" sheet) has a pattern. In the main firmware
 only the sensor-, presence- and clock-driven ones trigger by themselves (Air Color in green,
-Level Meter, Greeting, Night Light, Boot). The [demo build](#demo-mode) also shows Unread,
-Fan Speed and Mirror Lights from MQTT. Everything else is waiting for hub data.
+Level Meter, Greeting, Night Light, Boot), plus Thinking and Unread from the hub's
+`inference_status` and room summary topics. The [demo build](#demo-mode) also shows Fan
+Speed and Mirror Lights from MQTT. Everything else is waiting for hub data.
 
 ## Where things are
 
@@ -17,7 +18,7 @@ Fan Speed and Mirror Lights from MQTT. Everything else is waiting for hub data.
 | The animations themselves | [`companion-ui/src/lightbar.rs`](../dwin-fw/firmware/companion-ui/src/lightbar.rs) |
 | Which pattern each screen state gets | [`companion-ui/src/director.rs`](../dwin-fw/firmware/companion-ui/src/director.rs) (`pattern_for`) |
 | Feeding data to the display | [`src/display.rs`](src/display.rs) |
-| Strip driver and length (`PIXELS`) | [`src/led.rs`](src/led.rs) |
+| Strip driver and length (`NUM_LEDS`) | [`src/led.rs`](src/led.rs) |
 | Every state on the real strip | [`src/bin/light_bar_demo.rs`](src/bin/light_bar_demo.rs) |
 | MQTT topics (the contract) | [`docs/interfaces/mqtt.md`](../../docs/interfaces/mqtt.md) |
 
@@ -155,13 +156,15 @@ From [`ai/agent/integrations/mqtt.py`](../../ai/agent/integrations/mqtt.py). All
 | `intellithings/ai/summary` | `{"text":"…","ts":"…"}`, overall, ≤ 255 chars |
 | `intellithings/ai/rooms/<room>/summary` | `{"text":"…","ts":"…"}`, per room, text only |
 
-So **Unread, Thinking and Offline can be wired now.** Nothing is published yet for actions
+**Unread** (room summary → `display::set_summary`) and **Thinking** (`inference_status` →
+`display::set_thinking`) are wired; **Offline** could be from what's here. Nothing is published yet for actions
 (Confirm), alerts, other rooms' air state (Rooms, Point Room, Compare), fan speed, light
 colour (Mirror), timers (Countdown) or wake/bed times (Sunrise, Wind-down). Each needs a
 topic added to `mqtt.md` first; changes there need review from the Software and AI leads.
 
-The node today only **publishes** `…/sensors` ([`src/mqtt.rs`](src/mqtt.rs)). It
-subscribes to nothing and doesn't send the `…/status` online/offline that `mqtt.md`
+The node **publishes** `…/sensors` and **subscribes** to
+`intellithings/ai/rooms/living_room/summary` and `intellithings/ai/inference_status`, each
+in its own task with its own connection ([`src/mqtt.rs`](src/mqtt.rs)). It doesn't send the `…/status` online/offline that `mqtt.md`
 requires.
 
 ## Things to watch out for
@@ -180,7 +183,8 @@ requires.
   re-trigger Unread) and for `show` (identical repeats are ignored). After a reboot, the last
   message does count as new, so Unread plays for 2 min.
 - **Stuck thinking flag.** If the pipeline crashes mid-run, `inference_status` stays
-  "start thinking". Ignore a start with an old `ts` and time the flag out locally (~5 min).
+  "start thinking", and the node keeps showing Thinking (not handled yet). Ignore a start
+  with an old `ts` and time the flag out locally (~5 min).
 - **Status and Last Will.** `mqtt.md` wants a retained `online` on `…/status` and `offline`
   as the Last Will. Set a non-zero keep-alive (e.g. 30 s), or the broker never notices a
   node that lost power.
@@ -203,7 +207,7 @@ requires.
 
 - Data on **GPIO10** through a 3.3 → 5 V level shifter to the strip's DIN; shared GND;
   5 V for the strip straight from the supply.
-- Strip length is `PIXELS` in `src/led.rs` (24). Each pixel costs 96 bytes of RAM and
+- Strip length is `NUM_LEDS` in `src/led.rs` (26). Each pixel costs 96 bytes of RAM and
   ~30 µs per frame with interrupts off.
 - Brightness cap `BRIGHTNESS_CAP` in `src/light_bar.rs` (0.35); the demo log prints each
   state's estimated current.

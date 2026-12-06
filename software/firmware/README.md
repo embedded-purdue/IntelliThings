@@ -83,9 +83,9 @@ capacity. The subscriber accepts MQTT packets up to 2048 bytes.
 
 Both normal and demo builds also subscribe at QoS 1 to
 `intellithings/ai/inference_status`. A payload of `{"state":"start thinking"}`
-calls `led::start_animation()`, and `{"state":"stop thinking"}` calls
-`led::stop_animation()`. These are placeholder functions that currently log the
-requested action. Invalid JSON, missing states, and unknown states are ignored.
+calls `display::set_thinking(true)`, which writes "Thinking…" to the display's
+`THINKING` input: Home shows a thinking line and the light bar plays Thinking.
+`{"state":"stop thinking"}` clears it, and so does a new summary. Invalid JSON, missing states, and unknown states are ignored.
 The task keeps listening and reconnects after failures.
 
 The light bar follows the snapshot too: air quality, a new `text` (Unread) and

@@ -145,7 +145,7 @@ async fn publish_session(stack: Stack<'static>) -> Result<(), &'static str> {
 const SUMMARY_TOPIC: &str = "intellithings/ai/rooms/living_room/summary";
 const INFERENCE_STATUS_TOPIC: &str = "intellithings/ai/inference_status";
 
-/// Receives inference status and controls the LED animation hooks.
+/// Receives inference status and shows the agent's thinking state on the screen and light bar.
 #[embassy_executor::task]
 pub async fn inference_status_task(stack: Stack<'static>) {
     loop {
@@ -309,13 +309,13 @@ fn handle_inference_status(payload: &[u8]) {
                 state: State::StartThinking,
             },
             _,
-        )) => crate::led::start_animation(),
+        )) => crate::display::set_thinking(true),
         Ok((
             InferenceStatus {
                 state: State::StopThinking,
             },
             _,
-        )) => crate::led::stop_animation(),
+        )) => crate::display::set_thinking(false),
         Err(error) => println!(
             "Inference status MQTT: ignoring invalid status JSON: {:?}",
             error

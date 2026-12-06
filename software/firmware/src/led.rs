@@ -1,6 +1,6 @@
 //! WS2812B strip driver for the ESP32-C6.
 //!
-//! [`PIXELS`] is the one place the strip length is set; the light bar and the demo follow it.
+//! [`NUM_LEDS`] is the one place the strip length is set; the light bar and the demo follow it.
 //! The pulse frame lives in a `static` here, not on the heap, so the strip never takes
 //! memory from Wi-Fi's heap.
 //!
@@ -54,7 +54,7 @@ fn encode(color: Rgb) -> [PulseCode; BITS_PER_PIXEL] {
     pixel
 }
 
-/// A WS2812B strip of [`PIXELS`] pixels on one RMT channel.
+/// A WS2812B strip of [`NUM_LEDS`] pixels on one RMT channel.
 pub struct Led<'d> {
     /// `None` after a send that never finished; the strip stays off from then on.
     channel: Option<Channel<'d, Blocking, Tx>>,
