@@ -7,20 +7,16 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
-use core::cell::RefCell;
 use embassy_executor::Spawner;
 
-use embassy_time::{Duration, Timer};
 use esp_hal::clock::CpuClock;
 use esp_hal::peripherals::WIFI;
 use esp_hal::timer::timg::TimerGroup;
-use esp_hal::{
-    i2c::master::{Config as I2cConfig, I2c},
-    time::Rate,
-    uart::{Config as UartConfig, UartTx},
-};
+use esp_hal::
+    uart::{Config as UartConfig, UartTx}
+;
 use esp_println::println;
-use intelli_things::{display, readings::{self, Readings}};
+use intelli_things::display;
 use esp_hal::rmt::PulseCode;
 use intelli_things::{
     led::{self, Led},
@@ -139,7 +135,7 @@ async fn main(spawner: Spawner) -> ! {
     // borrow before calling a driver that uses a RefCellDevice handle.
     let mut led = match Led::new(peripherals.RMT, peripherals.GPIO10, LED_FRAME.take()) {
         Ok(led) => Some(led),
-        Err(err) => {
+        Err(_) => {
             println!("Failed to initialize LED strip");
             panic!();
         }
@@ -148,5 +144,4 @@ async fn main(spawner: Spawner) -> ! {
 
     core::future::pending::<()>().await;
     loop {}
-    // for inspiration have a look at the examples at https://github.com/esp-rs/esp-hal/tree/esp-hal-v1.2.2/examples
 }
