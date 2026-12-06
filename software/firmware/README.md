@@ -1,5 +1,8 @@
 # Firmware
 
+For the **light bar** (states, animations, and how to drive them from MQTT), see
+[`LIGHT_BAR.md`](LIGHT_BAR.md).
+
 For the standalone **C LED strip test** on GPIO10, see
 [`led_strip_test_c/README.md`](led_strip_test_c/README.md) for ESP-IDF setup,
 compile, and flash commands.

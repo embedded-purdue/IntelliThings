@@ -1,5 +1,6 @@
-//! Light bar demo: cycles through the light-bar patterns that already exist, without Wi-Fi,
-//! sensors or the display, to check the strip and pattern switching.
+//! Light bar demo: cycles through every light bar state in the design (the light bar sheet's
+//! four rows, then the screen states with their own bar), without Wi-Fi, sensors or the
+//! display, to check the strip, each animation and switching between them.
 //!
 //! Flash with `cargo run --release --bin light_bar_demo`; the log names each pattern as it starts.
 //! Wiring is the same as the main firmware: GPIO10 -> level shifter -> strip DIN, shared GND.
@@ -7,14 +8,15 @@
 #![no_std]
 #![no_main]
 
-use companion_ui::lightbar::{self, Pattern, Rgb};
+// Only the current-draw estimate needs the engine directly; callers just use `light_bar`.
+use companion_ui::lightbar;
 use embassy_executor::Spawner;
 use embassy_time::{Duration, Timer};
 use esp_hal::{clock::CpuClock, timer::timg::TimerGroup};
 use esp_println::println;
 use intelli_things::{
     led::{self, Led},
-    light_bar,
+    light_bar::{self, Pattern, Rgb},
 };
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -29,32 +31,73 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
 
 extern crate alloc;
 
-/// Air-quality states the Home screen can produce: calm glow when good, meter otherwise.
-/// The meter fractions match what `director::pattern_for` picks (CO2 ppm / 2000).
-const AIR: [(&str, Pattern, u64); 6] = [
-    ("Air good: calm glow", Pattern::Calm(lightbar::GOOD), 8),
-    ("Air moderate: meter (CO2 ~1000 ppm)", Pattern::Meter(0.5), 4),
-    ("Air poor: meter (CO2 ~1300 ppm)", Pattern::Meter(0.66), 4),
-    ("Air bad: meter (CO2 ~1800 ppm)", Pattern::Meter(0.9), 4),
-    ("Room segments: good / moderate / bad", ROOMS, 6),
-    ("Alert: pulse", Pattern::Alert, 5),
+/// A state to show: its name in the design, the pattern, and for how many seconds.
+type Step = (&'static str, Pattern, u64);
+
+/// Light bar sheet, row 1: air quality.
+const AIR_QUALITY: [Step; 7] = [
+    ("Air Color: good", Pattern::Calm(light_bar::GOOD), 5),
+    ("Air Color: moderate", Pattern::Calm(light_bar::WARN), 4),
+    ("Air Color: bad", Pattern::Calm(light_bar::BAD), 4),
+    // the director's meter is CO2 ppm / 2000
+    ("Level Meter: CO2 ~700 ppm", Pattern::Meter(0.35), 4),
+    ("Level Meter: CO2 ~1300 ppm", Pattern::Meter(0.66), 4),
+    (
+        "Point Room: 2nd of 4 rooms, moderate",
+        Pattern::PointRoom { colour: light_bar::WARN, slot: 1, slots: 4 },
+        5,
+    ),
+    (
+        "Room Segments: good / moderate / good, the moderate room pulsing",
+        Pattern::Rooms {
+            colours: [light_bar::GOOD, light_bar::WARN, light_bar::GOOD, light_bar::GOOD],
+            count: 3,
+            pulse: 0b010,
+        },
+        6,
+    ),
 ];
 
-const ROOMS: Pattern = Pattern::Rooms {
-    colours: [lightbar::GOOD, lightbar::WARN, lightbar::BAD, lightbar::GOOD],
-    count: 3,
-    // the bad room throbs
-    pulse: 0b100,
-};
+/// Light bar sheet, row 2: the agent.
+const AGENT: [Step; 6] = [
+    ("Unread: breathing", Pattern::Unread, 6),
+    ("Thinking: comet", Pattern::Thinking, 6),
+    ("Confirm: warm sweep, then fade", Pattern::Confirm, 6),
+    ("Fan Speed: off", Pattern::FanSpeed(0.0), 3),
+    ("Fan Speed: 40%", Pattern::FanSpeed(0.4), 5),
+    ("Fan Speed: 100%", Pattern::FanSpeed(1.0), 5),
+];
 
-/// The agent, presence and status patterns.
-const OTHERS: [(&str, Pattern, u64); 6] = [
-    ("Unread statement: breathe", Pattern::Unread, 6),
-    ("Agent thinking: comet", Pattern::Thinking, 6),
-    ("Confirm: warm sweep", Pattern::Confirm, 6),
-    ("Greeting: flare", Pattern::Greeting, 5),
-    ("Night light: dim centre", Pattern::Night, 5),
-    ("Hub offline: status pixel", Pattern::Offline, 5),
+/// Light bar sheet, row 3: presence and time. Sunrise and wind-down are sped up to 12 s.
+const PRESENCE_TIME: [Step; 4] = [
+    ("Greeting: flare from the centre", Pattern::Greeting, 5),
+    ("Night Light: dim centre", Pattern::Night, 5),
+    ("Sunrise: 12 s instead of ~30 min", Pattern::Sunrise { secs: 12 }, 14),
+    ("Wind-down: 12 s instead of ~30 min", Pattern::WindDown { secs: 12 }, 14),
+];
+
+/// Light bar sheet, row 4: utility.
+const UTILITY: [Step; 4] = [
+    ("Countdown: 10 s timer, then 3 flashes", Pattern::Countdown { secs: 10 }, 14),
+    (
+        "Mirror Lights: warm lamp at 70%",
+        Pattern::Mirror { colour: light_bar::WARM, level: 0.7 },
+        5,
+    ),
+    ("Status Pixel: hub offline", Pattern::Offline, 5),
+    (
+        "Compare: this room good vs. kitchen moderate",
+        Pattern::Compare { left: light_bar::GOOD, right: light_bar::WARN, split: 0.5 },
+        5,
+    ),
+];
+
+/// Screen states with their own light bar: Air Alert, Boot, Setup and Test.
+const SCREENS: [Step; 4] = [
+    ("Air Alert: red pulse", Pattern::Alert, 5),
+    ("Boot: 3 of 5 steps done", Pattern::Boot { done: 3, total: 5 }, 5),
+    ("Setup: Wi-Fi setup chase", Pattern::Setup, 5),
+    ("Test: red / green / blue / white bars", Pattern::Test, 5),
 ];
 
 #[esp_rtos::main]
@@ -73,27 +116,39 @@ async fn main(spawner: Spawner) -> ! {
     );
 
     loop {
-        // A smooth sweep shows the meter's green -> amber -> red bands, like CO2 rising
-        println!("Air meter sweep: 0% -> 100%");
+        // Underneath, like the display's pattern: a smooth sweep through the meter's
+        // green -> amber -> red bands, like CO2 rising
+        println!("== Level Meter sweep: 0% -> 100%");
         for step in 0..=50 {
             light_bar::set_pattern(Pattern::Meter(step as f32 / 50.0), 0.0);
             Timer::after(Duration::from_millis(80)).await;
         }
-        show_all(&AIR).await;
-        show_all(&OTHERS).await;
-        println!("Off");
         light_bar::set_pattern(Pattern::Off, 0.0);
-        Timer::after(Duration::from_secs(2)).await;
+
+        // On top, like MQTT states later: each one through light_bar::show()
+        show_all("Air quality", &AIR_QUALITY).await;
+        show_all("The agent", &AGENT).await;
+        show_all("Presence & time", &PRESENCE_TIME).await;
+        show_all("Utility", &UTILITY).await;
+        show_all("Screen states", &SCREENS).await;
+
+        // An override with a duration hands the bar back by itself
+        println!("== Override for 3 s, then back to the display's pattern (off)");
+        light_bar::show(Pattern::Unread, Some(Duration::from_secs(3)));
+        Timer::after(Duration::from_secs(5)).await;
     }
 }
 
-/// Shows each pattern from the start of its animation for its number of seconds.
-async fn show_all(patterns: &[(&str, Pattern, u64)]) {
-    for &(name, pattern, secs) in patterns {
+/// Shows each state from the start of its animation for its number of seconds, then hands
+/// the bar back.
+async fn show_all(group: &str, steps: &[Step]) {
+    println!("== {}", group);
+    for &(name, pattern, secs) in steps {
         println!("{} (~{} mA)", name, peak_ma(&pattern, secs));
-        light_bar::set_pattern(pattern, 0.0);
+        light_bar::show(pattern, None);
         Timer::after(Duration::from_secs(secs)).await;
     }
+    light_bar::clear();
 }
 
 /// Rough peak strip current for a pattern over its run, from the engine's estimate.

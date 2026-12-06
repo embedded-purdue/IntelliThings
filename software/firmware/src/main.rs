@@ -17,7 +17,6 @@ use esp_hal::
 ;
 use esp_println::println;
 use intelli_things::display;
-use esp_hal::rmt::PulseCode;
 use intelli_things::{
     led::Led,
     light_bar, mqtt, sensors, sntp, wifi,
@@ -124,36 +123,6 @@ async fn main(spawner: Spawner) -> ! {
         peripherals.I2C0
     );
 
-    // All I2C access stays sequential in this task. Release each temporary
-    // borrow before calling a driver that uses a RefCellDevice handle.
-    let bus = RefCell::new(i2c);
-    // A missing VL53L0 only blanks the distance tile; panicking would reboot-loop the whole node
-    let mut vl53l0 = match sensors::VL53L0::new(&bus) {
-        Ok(sensor) => Some(sensor),
-        Err(err) => {
-            println!("VL53L0 start error: {:?}; continuing without it", err);
-            None
-        }
-    };
-
-    let mut sht41 = sensors::SHT41::new();
-    let mut bh1750 = sensors::BH1750::new();
-    let mut sgp40 = sensors::SGP40::new();
-    let mut scd41 = sensors::SCD41::new();
-
-    let mut scd41_started = false;
-    // Every field starts as "no reading" until its sensor succeeds
-    let mut readings = Readings::default();
-
-    let start_result = {
-        let mut i2c = bus.borrow_mut();
-        scd41.start(&mut i2c).await
-    };
-    match start_result {
-        Ok(()) => scd41_started = true,
-        Err(err) => println!("SCD41 start error: {}", err),
-    }
-    
     // Light bar on GPIO10. The display task picks its pattern from the same state as the screen.
     // A strip that fails to start only loses the light bar, so carry on without it.
     match Led::new(peripherals.RMT, peripherals.GPIO10) {

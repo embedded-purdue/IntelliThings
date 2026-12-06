@@ -123,6 +123,13 @@ fn pattern_name(p: &Pattern) -> &'static str {
         Pattern::Rainbow => "rainbow",
         Pattern::Test => "test: red green blue white",
         Pattern::Rooms { .. } => "room segments",
+        Pattern::PointRoom { .. } => "point room",
+        Pattern::Compare { .. } => "compare",
+        Pattern::FanSpeed(_) => "fan speed",
+        Pattern::Sunrise { .. } => "sunrise",
+        Pattern::WindDown { .. } => "wind-down",
+        Pattern::Countdown { .. } => "countdown",
+        Pattern::Mirror { .. } => "mirror lights",
     }
 }
 
