@@ -5,6 +5,57 @@ The legacy sensor discovery script is [`register_emulator.py`](register_emulator
 see its [setup instructions](../mosquitto/README.md#emulator-readings-in-home-assistant).
 Secrets stay outside version control. See [the AI README](../../README.md).
 
+## Demo requested-state controls (intent only)
+
+`ai/tools/register_demo_intents.py --publish` registers 43 MQTT switch/select/number
+helpers named **Requested …**, exposes them to Assist, and writes the typed tool
+allowlist to `ai/config/demo_intents.json`. The controls cover appliance states,
+AC modes/targets, humidifier targets, blinds, and door/window requests. Occupancy,
+motion and car location remain observations. Limits and options come from the
+demo master's inventory. Requested helpers have distinct entity IDs beginning
+`intellithings_requested_`; existing `intellithings_demo_` sensors remain unchanged.
+
+With `DEMO_INTENTS_ENABLED=1` in the root `.env`, the agent advertises only
+`request_demo_device_change`, replacing the legacy cooling-helper tool. It records
+at most one request per cycle through HA's switch/select/number services, verifies
+the requested helper state, journals `intent_recorded`, and publishes a latest
+request display message. It never calls a service on an observed/physical entity.
+The tool validates the exact allowlisted target, type, options and numeric limits.
+
+The request topics `intellithings/demo/requests/<room>/<field>` are retained at
+QoS 1. The demo master does not subscribe to them. HA service success and helper
+confirmation mean **intent recorded**, not that a device changed. Requests persist
+until changed again, including across scenario changes. The last-request display
+contains its UTC time. To return to the legacy tool, remove the environment flag;
+to disable all autonomous action, stop the pipeline timer instead.
+
+The setup script also registers room overview and labeled device-display sensors,
+using the original demo MQTT payloads. Do not expose these presentation-only or
+AI-generated sensors as observation inputs.
+
+## Expose all demo inputs to the AI
+
+The pipeline collects `homeassistant__GetLiveContext`, which only includes entities
+exposed to Assist. Being visible in HA or on the demo panel does not imply exposure.
+HA's default sensor-class rules omit occupancy, illuminance, distance, PM1 and
+unclassified sensors/binary sensors (including demo appliance states and VOC index).
+
+Under **Settings → Voice assistants → Expose**, explicitly expose every entity whose
+ID starts with `sensor.intellithings_demo_` or `binary_sensor.intellithings_demo_`
+to Assist. Repeat this for newly added demo entities. Do not expose generated AI
+summary sensors as inputs. On December 6, 2026, all 126 current demo input entities
+were explicitly exposed through HA's supported `homeassistant/expose_entity`
+WebSocket command (`assistants: ["conversation"]`, `should_expose: true`). HA persists
+these per-entity settings; the pipeline needs no alternate ingestion path.
+
+Verify coverage in `~/.local/state/intellithings/mcp/latest.json`, then check that
+`inference_status.json` reports success with the same `input_fetched_at` timestamp.
+The complete context is saved in the snapshot. In intent-only demo mode, unavailable
+legacy IntelliThings sensors are omitted from the model input when the same HA area
+has usable demo readings; usable observations are also grouped by area to avoid
+confusing the two sensor sets. Values use HA's reported units
+(e.g. Fahrenheit and inches on the current instance), which accompany the states.
+
 ## Room summaries and overall inference status
 
 These MQTT sensors are registered in the project HA instance. They use the
