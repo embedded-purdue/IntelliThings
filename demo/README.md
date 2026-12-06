@@ -104,8 +104,11 @@ All demo traffic lives under a new **reserved `intellithings/demo/#`** namespace
 | `intellithings/demo/home` | demo master → HA | yes | Values for **every** demo-home entity, readings and device states — format TBD (depends on the entity list) |
 | `intellithings/demo/<node_id>/sensors` | demo master → that node | yes | **The same JSON schema as `intellithings/<node_id>/sensors`**, so the node can reuse its parsing and display code |
 
-The AI messages need nothing new: the agent keeps publishing to `intellithings/<node_id>/display`
-and `intellithings/ai/summary`.
+The AI messages need nothing new from the demo master: the agent publishes
+`intellithings/ai/summary`, one `intellithings/ai/rooms/<room>/summary` per Home Assistant area
+(since PR #25, so the demo's rooms get their own) and copies for the nodes'
+`intellithings/<node_id>/display`. The demo master reads the per-room topics since v1.1.0; see
+[What it reads from the AI](demo-master/README.md#what-it-reads-from-the-ai).
 
 ## Who builds what
 

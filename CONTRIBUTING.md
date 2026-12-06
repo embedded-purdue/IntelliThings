@@ -7,9 +7,6 @@ is in [`docs/Collaboration_Guidelines.md`](docs/Collaboration_Guidelines.md).
 
 **Issue → Branch → Change → Test → Pull Request → Review → Merge**
 
-Before starting, check Issues so nobody else is on the same task and assign yourself.
-Tasks are assigned by subteam leads through GitHub Issues.
-
 ## Branching model
 
 Two-tier model. Keep `main` demo-ready.
@@ -28,55 +25,14 @@ feature       ●──●     ●─────●                     your wo
 | `dev` | Integration. Everything merges here first. | Via PR from feature branches |
 | `<team>/<desc>` | Your actual work | You |
 
-### Naming feature branches
-
-Prefix with your team: `software/`, `hardware/`, `ai/` or `docs/`. Demo mode work (the `demo/`
-folder) uses `demo/`.
-
-```
-software/baseline
-software/sht41-driver
-software/dwin-dev-gui
-hardware/power-input
-hardware/sensor-footprints
-ai/ha-mqtt-entities
-ai/openrouter-tests
-docs/mqtt-schema
-demo/demo-master
-```
-
-Lowercase, hyphens, no spaces. Keep it short and descriptive.
-
-## Day-to-day
-
-```bash
-# 1. Start from an up-to-date dev
-git checkout dev
-git pull origin dev
-
-# 2. Cut your branch
-git checkout -b software/sht41-driver
-
-# 3. Work, committing as you go
-git add <files>
-git commit -m "software: add SHT41 temperature/humidity driver"
-
-# 4. Push and open a PR into dev
-git push -u origin software/sht41-driver
-```
-
-If `dev` has moved since you branched, merge it into your branch and resolve conflicts
-there, not in the PR:
-
-```bash
-git checkout dev && git pull origin dev
-git checkout software/sht41-driver
-git merge dev
-```
+Prefix feature branches with your team: `software/`, `hardware/`, `ai/` or `docs/`, and
+`demo/` for demo mode work. Lowercase, hyphens, short: `software/sht41-driver`,
+`ai/openrouter-tests`, `demo/demo-master`.
 
 ## Commit messages
 
-Format: `<area>: <what changed>`, where the area is `software`, `hardware`, `ai` or `docs`.
+Format: `<area>: <what changed>`, where the area is `software`, `hardware`, `ai`, `docs` or
+`demo`.
 
 ```
 software: add SHT41 temperature/humidity driver
@@ -95,44 +51,23 @@ in the body if it isn't obvious from the diff.
    tested it, anything you're unsure about.
 3. **At least one review** before merge. CODEOWNERS requests the subteam lead
    automatically; the two PMs, @spicybutter and @rakkicow, are code owners on every
-   path and can approve any PR. Who else can review is in the Collaboration Guidelines (e.g. sensor
-   changes can be reviewed by a teammate who has worked on sensors).
+   path and can approve any PR.
 4. **Contract changes** (anything in `docs/interfaces/`) need a review from **each affected
    team's lead**.
-5. Keep PRs small. Draft PRs are welcome — open one early to get eyes on a direction.
+5. Keep PRs small. Draft PRs are welcome.
 
-### Merging to `main`
-
-Only at milestones, only from `dev`, once the pipeline works end to end. Subteam leads
-coordinate this — don't open a PR into `main` on your own.
-
-## Repository layout
-
-```
-hardware/         KiCad project(s) + project-local libraries, enclosure CAD, datasheets,
-                  Hardware_BOM_Candidates.md, Full_Parts_List.md
-software/         Firmware_Architecture.md
-└── firmware/     no_std Rust node firmware (esp-hal + Embassy)
-ai/               Python agent (agent/, config/, prompts/), tools/, tests/
-├── deployment/   Home Assistant, Mosquitto and systemd setup (no secrets)
-├── emulator/     Emulator ESP32 — 3 simulated nodes for early AI testing
-└── docs/         Pipeline details, design notes, roadmap, cloud option
-demo/             Demo mode for the ECE SPARK booth
-└── demo-master/  Demo master firmware (ESP32-C3 + game buzzer)
-docs/             Project_Guideline.md, Collaboration_Guidelines.md
-└── interfaces/   Shared contracts between teams — one file each
-```
+Merges into `main` happen at milestones, from `dev`, once the pipeline works end to end.
 
 ## Shared contracts
 
-A contract (pin map, MQTT schema, `/ha-event` format, AI message format, …) is **written in
+A contract (pin map, MQTT schema, display VP map, HA entities) is **written in
 `docs/interfaces/` before anyone builds against it**, and changed only after the teams on
-both sides agree. The full list and due dates are in the Collaboration Guidelines §0.
+both sides agree.
 
 ## Code style
 
 - **Rust (firmware):** run `cargo fmt` and `cargo clippy` before opening a PR. Test on Rig S.
-- **Python (cloud agent):** PEP 8, formatted with `black`.
+- **Python (agent):** PEP 8, formatted with `black`.
 - **YAML (Home Assistant):** 2-space indent.
 - Comment the *why*, not the *what*.
 
@@ -144,7 +79,6 @@ both sides agree. The full list and due dates are in the Collaboration Guideline
   library breaks the build.
 - **Commit** schematics, layouts, CAD source, BOMs. **Don't commit** re-exportable output:
   gerbers, STLs, build output, autosave/backup files. `.gitignore` covers the common ones.
-- Anything over ~10 MB, ask in Discord first.
 
 ## Secrets
 
@@ -156,19 +90,10 @@ webhook secrets — not in code, not in config, not "temporarily."
   for the prototype, but don't share firmware images that contain real credentials.
 - **AI pipeline on the Pi:** HA token and OpenRouter key in the gitignored root `.env`
   (template: `.env.example`).
-- **Emulator ESP32:** Wi-Fi and broker login in the gitignored `sdkconfig.local`.
+- **Emulator ESP32 and demo master:** Wi-Fi and broker login in their gitignored
+  `sdkconfig.local`.
 - **Home Assistant:** `secrets.yaml` (gitignored), referenced with `!secret`.
-- **Future cloud option:** AWS Secrets Manager / Lambda environment config.
-- **Shared team accounts and passwords** (HA logins, MQTT users, service accounts): save them
-  in the team's shared Google Drive folder (e.g. the AI Team folder) so nobody loses them —
-  never in Git.
+- **Shared team accounts and passwords:** the team's shared Google Drive folder, never Git.
 
 If you commit a secret by accident, tell a lead immediately and rotate it. Deleting it in a
 follow-up commit doesn't help — it stays in git history.
-
-## Getting unstuck
-
-- Work sessions: Sundays, 1:00–4:00 PM. Recaps go to Discord.
-- Questions that affect another team go in **that team's Discord channel**, not DMs.
-- **When unsure, ask — don't assume.** A wrong guess about a pin, voltage or JSON field
-  costs far more than a question.
