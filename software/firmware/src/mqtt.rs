@@ -1,4 +1,4 @@
-//! Periodic MQTT 5 publishing of the latest sensor snapshot.
+//! MQTT 5 sensor publishing and demo display summaries.
 
 extern crate alloc;
 
@@ -62,19 +62,24 @@ fn get_timestamp() -> Result<heapless::String<32>, &'static str> {
     Ok(timestamp)
 }
 
+/// Share broker authentication between the publisher and demo subscriber.
+fn connect_options() -> Result<ConnectOptions<'static>, &'static str> {
+    let options = ConnectOptions::new().clean_start();
+    match (option_env!("MQTT_USER"), option_env!("MQTT_PASSWORD")) {
+        (Some(user), Some(password)) => Ok(options
+            .user_name(MqttString::from_str(user).map_err(|_| "Invalid MQTT_USER")?)
+            .password(MqttBinary::try_from(password).map_err(|_| "Invalid MQTT_PASSWORD")?)),
+        (None, None) => Ok(options),
+        _ => Err("Set both MQTT_USER and MQTT_PASSWORD in .cargo/esp-config.toml"),
+    }
+}
+
 async fn publish_session(stack: Stack<'static>) -> Result<(), &'static str> {
     let HardwareAddress::Ethernet(mac) = stack.hardware_address();
     let topic_path = get_topic_path(mac);
     let node_id = mac.to_string();
 
-    let options = ConnectOptions::new().clean_start();
-    let options = match (option_env!("MQTT_USER"), option_env!("MQTT_PASSWORD")) {
-        (Some(user), Some(password)) => options
-            .user_name(MqttString::from_str(user).map_err(|_| "Invalid MQTT_USER")?)
-            .password(MqttBinary::try_from(password).map_err(|_| "Invalid MQTT_PASSWORD")?),
-        (None, None) => options,
-        _ => return Err("Set both MQTT_USER and MQTT_PASSWORD in .cargo/esp-config.toml"),
-    };
+    let options = connect_options()?;
 
     let mut rx = [0; 1024];
     let mut tx = [0; 1024];
@@ -134,5 +139,135 @@ async fn publish_session(stack: Stack<'static>) -> Result<(), &'static str> {
         .map_err(|_| "MQTT publish timed out")??;
         println!("MQTT: broker acknowledged message on {}", topic_path);
         Timer::after(Duration::from_secs(5)).await;
+    }
+}
+
+#[cfg(feature = "demo")]
+const SUMMARY_TOPIC: &str = "intellithings/ai/rooms/living_room/summary";
+
+/// Listens for room summaries published from a central server over MQTT
+#[cfg(feature = "demo")]
+#[embassy_executor::task]
+pub async fn demo_task(stack: Stack<'static>) {
+    loop {
+        stack.wait_config_up().await;
+        if let Err(error) = demo_session(stack).await {
+            println!("Demo MQTT failed: {}", error);
+        }
+        Timer::after(Duration::from_secs(5)).await;
+    }
+}
+
+#[cfg(feature = "demo")]
+async fn demo_session(stack: Stack<'static>) -> Result<(), &'static str> {
+    use core::num::NonZero;
+    use embassy_time::Instant;
+    use rust_mqtt::{client::options::SubscriptionOptions, config::KeepAlive, types::TopicFilter};
+
+    let options = connect_options()?
+        .keep_alive(KeepAlive::Seconds(NonZero::new(30).unwrap()))
+        .maximum_packet_size(NonZero::new(2048).unwrap());
+    let mut rx = [0; 1024];
+    let mut tx = [0; 1024];
+    let mut socket = TcpSocket::new(stack, &mut rx, &mut tx);
+    socket.set_timeout(Some(Duration::from_secs(60)));
+    with_timeout(Duration::from_secs(10), socket.connect((BROKER, PORT)))
+        .await
+        .map_err(|_| "TCP connection timed out")?
+        .map_err(|_| "TCP connection failed")?;
+
+    let mut buffer = AllocBuffer;
+    let mut client = Client::<'_, '_, _, _, 1, 1, 1, 0, 1, 0, 0>::new(&mut buffer);
+    with_timeout(
+        Duration::from_secs(10),
+        client.connect(socket, &options, None),
+    )
+    .await
+    .map_err(|_| "MQTT CONNECT timed out")?
+    .map_err(|_| "MQTT CONNECT failed")?;
+
+    let topic = TopicFilter::new(MqttString::from_str(SUMMARY_TOPIC).unwrap()).unwrap();
+    let subscription = SubscriptionOptions::new().at_least_once();
+    with_timeout(Duration::from_secs(10), async {
+        let packet_id = client
+            .subscribe(topic, &subscription)
+            .await
+            .map_err(|_| "SUBSCRIBE failed")?;
+        loop {
+            match client.poll().await.map_err(|_| "SUBACK receive failed")? {
+                Event::Suback(ack) if ack.packet_identifier == packet_id => {
+                    return if ack.reason_code.is_success() {
+                        Ok(())
+                    } else {
+                        Err("Broker rejected subscription")
+                    };
+                }
+                // Retained publications can arrive before SUBACK.
+                Event::Publish(message) => handle_summary(message.message.as_bytes()),
+                _ => {}
+            }
+        }
+    })
+    .await
+    .map_err(|_| "SUBSCRIBE timed out")??;
+    println!("Demo MQTT: listening on {}", SUMMARY_TOPIC);
+
+    let mut next_ping = Instant::now() + Duration::from_secs(15);
+    let mut ping_pending = false;
+    loop {
+        if Instant::now() >= next_ping {
+            if ping_pending {
+                return Err("MQTT ping response timed out");
+            }
+            with_timeout(Duration::from_secs(10), client.ping())
+                .await
+                .map_err(|_| "MQTT ping timed out")?
+                .map_err(|_| "MQTT ping failed")?;
+            ping_pending = true;
+            next_ping = Instant::now() + Duration::from_secs(15);
+        }
+        // Only poll_header is cancel-safe. Once a header arrives, finish its body
+        // or drop this connection before retrying.
+        match with_timeout(
+            next_ping.saturating_duration_since(Instant::now()),
+            client.poll_header(),
+        )
+        .await
+        {
+            Ok(header) => {
+                let header = header.map_err(|_| "MQTT header receive failed")?;
+                match with_timeout(Duration::from_secs(10), client.poll_body(header))
+                    .await
+                    .map_err(|_| "MQTT body receive timed out")?
+                    .map_err(|_| "MQTT body receive failed")?
+                {
+                    Event::Publish(message) => handle_summary(message.message.as_bytes()),
+                    Event::Pingresp => ping_pending = false,
+                    _ => {}
+                }
+            }
+            Err(_) => continue,
+        }
+    }
+}
+
+#[cfg(feature = "demo")]
+fn handle_summary(payload: &[u8]) {
+    println!(
+        "Demo MQTT: received {} bytes on {}",
+        payload.len(),
+        SUMMARY_TOPIC
+    );
+    match core::str::from_utf8(payload) {
+        Ok(json) => println!("Demo MQTT: payload: {:?}", json),
+        Err(error) => println!("Demo MQTT: invalid UTF-8 payload: {:?}", error),
+    }
+    match readings::Readings::from_json(payload) {
+        Ok(snapshot) => {
+            println!("Demo MQTT: parsed readings: {:?}", snapshot);
+            readings::publish(&snapshot);
+            crate::display::update();
+        }
+        Err(error) => println!("Demo MQTT: ignoring invalid summary JSON: {:?}", error),
     }
 }
