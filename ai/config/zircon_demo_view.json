@@ -11,11 +11,11 @@
     },
     "entries": {
       "page.theme": {
-        "value": "light",
+        "value": "dark",
         "disabled": false
       },
       "viz.layer": {
-        "value": null,
+        "value": "rkqaX00R",
         "disabled": false
       },
       "viz.floatingCard.mode": {
@@ -27,7 +27,7 @@
         "disabled": false
       },
       "viewport.floor_display": {
-        "value": "whiteout",
+        "value": "true-color",
         "disabled": false
       },
       "viewport.wall_display": {

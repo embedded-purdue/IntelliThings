@@ -5,6 +5,7 @@ from contextlib import AsyncExitStack
 import hashlib
 import json
 import yaml
+from agent import demo_state
 
 from agent.integrations.openrouter import complete
 from agent.integrations.genai import complete as complete_genai
@@ -16,13 +17,30 @@ from agent.integrations.mqtt import load_nodes
 from agent.storage import timestamp
 
 
-async def infer(snapshot, output_dir, prompt_file, api_key, model, timeout, max_tokens,
-                mcp_url=None, ha_token=None, *, genai_api_key="", genai_model="gpt-oss:120b"):
+async def infer(
+    snapshot,
+    output_dir,
+    prompt_file,
+    api_key,
+    model,
+    timeout,
+    max_tokens,
+    mcp_url=None,
+    ha_token=None,
+    *,
+    genai_api_key="",
+    genai_model="gpt-oss:120b"
+):
     """Return validated summaries and their persistence record; propagate failures.
 
     Controls journal their own actions to output_dir before/after execution so
     an action is still recorded if the final model response fails.
     """
+    if "demo_state_id" in snapshot and (
+        not snapshot["demo_state_id"]
+        or snapshot["demo_state_id"] != demo_state.current_id()
+    ):
+        raise ValueError("Demo snapshot changed or is unavailable; await a fresh state")
     prompt = prompt_file.read_text(encoding="utf-8").strip()
     if not prompt:
         raise ValueError("Prompt file is empty")
@@ -30,11 +48,14 @@ async def infer(snapshot, output_dir, prompt_file, api_key, model, timeout, max_
         raise ValueError("Collected context is empty")
     rooms = discover_rooms(snapshot["context"], load_nodes().values())
     observations = {key: [] for key in rooms}
-    for entity in context_entities(snapshot['context']):
-        if (not isinstance(entity, dict) or entity.get('domain') not in ('sensor', 'binary_sensor')
-                or entity.get('state') in ('unknown', 'unavailable', None)):
+    for entity in context_entities(snapshot["context"]):
+        if (
+            not isinstance(entity, dict)
+            or entity.get("domain") not in ("sensor", "binary_sensor")
+            or entity.get("state") in ("unknown", "unavailable", None)
+        ):
             continue
-        areas = entity.get('areas') or []
+        areas = entity.get("areas") or []
         for area in ([areas] if isinstance(areas, str) else areas):
             key = room_key(area)
             if key in observations:
@@ -45,42 +66,68 @@ async def infer(snapshot, output_dir, prompt_file, api_key, model, timeout, max_
     async with asyncio.timeout_at(deadline), AsyncExitStack() as stack:
         controller = None
         if mcp_url:
-            session = await stack.enter_async_context(connect(mcp_url, ha_token, timeout))
+            session = await stack.enter_async_context(
+                connect(mcp_url, ha_token, timeout)
+            )
             controller = Controller(session, output_dir)
             await controller.discover(snapshot)
-        model_context = snapshot['context']
-        if controller and controller.inventory.get('mode') == 'intent_only':
+        model_context = snapshot["context"]
+        if controller and controller.inventory.get("mode") == "intent_only":
             # Demo observations take precedence over disconnected legacy nodes.
             # Keep the original snapshot on disk; remove only unavailable legacy
             # IntelliThings sensors from the model's duplicate observation list.
             entities = context_entities(model_context)
             usable_demo_areas = set()
             for entity in entities:
-                if ('IntelliThings Demo ' in str(entity.get('names', ''))
-                        and entity.get('state') not in ('unknown', 'unavailable', None)):
-                    areas = entity.get('areas') or []
-                    usable_demo_areas.update([areas] if isinstance(areas, str) else areas)
+                if "IntelliThings Demo " in str(entity.get("names", "")) and entity.get(
+                    "state"
+                ) not in ("unknown", "unavailable", None):
+                    areas = entity.get("areas") or []
+                    usable_demo_areas.update(
+                        [areas] if isinstance(areas, str) else areas
+                    )
             filtered = []
             for entity in entities:
-                name = str(entity.get('names', ''))
-                areas = entity.get('areas') or []
+                name = str(entity.get("names", ""))
+                # Requested helper values are historical intent, not observations.
+                # They are already supplied in the typed control inventory with
+                # an explicit requested_for_current_state flag.
+                if (
+                    entity.get("domain") in ("switch", "select", "number")
+                    and "requested changes (intent only)" in name
+                ):
+                    continue
+                areas = entity.get("areas") or []
                 areas = [areas] if isinstance(areas, str) else areas
-                legacy_missing = (name.startswith('IntelliThings ')
-                    and not name.startswith('IntelliThings Demo ')
-                    and entity.get('state') in ('unknown', 'unavailable')
-                    and any(area in usable_demo_areas for area in areas))
+                legacy_missing = (
+                    name.startswith("IntelliThings ")
+                    and not name.startswith("IntelliThings Demo ")
+                    and entity.get("state") in ("unknown", "unavailable")
+                    and any(area in usable_demo_areas for area in areas)
+                )
                 if not legacy_missing:
                     filtered.append(entity)
-            model_context = 'Live Context (available demo observations preferred):\n' + yaml.safe_dump(filtered)
+            model_context = (
+                "Live Context (available demo observations preferred):\n"
+                + yaml.safe_dump(filtered)
+            )
         messages = [
             {"role": "system", "content": prompt},
-            {"role": "user", "content": json.dumps({
-                "fetched_at": snapshot["fetched_at"],
-                "context": model_context,
-                "room_inventory": rooms,
-                "available_observations_by_room": observations,
-                "actuator_inventory": controller.inventory if controller else {},
-            }, ensure_ascii=False)},
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "fetched_at": snapshot["fetched_at"],
+                        "context": model_context,
+                        "room_inventory": rooms,
+                        "available_observations_by_room": observations,
+                        "actuator_inventory": (
+                            controller.inventory if controller else {}
+                        ),
+                    },
+                    ensure_ascii=False,
+                ),
+            },
         ]
         tools = controller.tools if controller else []
         provider = "genai" if genai_api_key else "openrouter"
@@ -100,19 +147,37 @@ async def infer(snapshot, output_dir, prompt_file, api_key, model, timeout, max_
                     if remaining <= 0:
                         raise TimeoutError()
                     result = await (complete_genai if primary else complete)(
-                        genai_api_key if primary else api_key, requested_model,
-                        messages, remaining, max_tokens,
-                        response_schema=schema, tools=tools,
-                        tool_choice=tool_choice)
-                    attempt.update(response_id=result.get("response_id"), usage=result.get("usage"))
+                        genai_api_key if primary else api_key,
+                        requested_model,
+                        messages,
+                        remaining,
+                        max_tokens,
+                        response_schema=schema,
+                        tools=tools,
+                        tool_choice=tool_choice,
+                    )
+                    attempt.update(
+                        response_id=result.get("response_id"), usage=result.get("usage")
+                    )
                     calls = result.get("tool_calls")
                     if calls:
-                        if tool_choice == "none" or not controller or not isinstance(calls, list) or len(calls) != 1:
-                            raise ValueError("Only one tool call per cycle is supported")
+                        if (
+                            tool_choice == "none"
+                            or not controller
+                            or not isinstance(calls, list)
+                            or len(calls) != 1
+                        ):
+                            raise ValueError(
+                                "Only one tool call per cycle is supported"
+                            )
                         controller.validate(calls[0])
                     else:
                         parse_response(result["content"], rooms)
-                    return {**result, "provider": provider, "requested_model": requested_model}
+                    return {
+                        **result,
+                        "provider": provider,
+                        "requested_model": requested_model,
+                    }
                 except Exception as exc:
                     # Failure categories are useful without retaining credentials or API bodies.
                     attempt["error"] = type(exc).__name__
@@ -127,13 +192,24 @@ async def infer(snapshot, output_dir, prompt_file, api_key, model, timeout, max_
                 raise ValueError("Only one tool call per cycle is supported")
             messages.append(result["message"])
             outcome = await controller.execute(calls[0])
-            messages.append({"role": "tool", "tool_call_id": calls[0]["id"],
-                             "content": json.dumps(outcome)})
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": calls[0]["id"],
+                    "content": json.dumps(outcome),
+                }
+            )
             result = await request(tool_choice="none")
+    cycle_id = controller.inventory.get("demo_state_id") if controller else None
+    if cycle_id and demo_state.current_id() != cycle_id:
+        raise ValueError(
+            "Demo state changed during inference; discard superseded assessment"
+        )
     recommendation = parse_response(result["content"], rooms)
     generated_at = timestamp()
     record = {
         "schema_version": 6,
+        "demo_state_id": cycle_id,
         "room_inventory": rooms,
         "generated_at": generated_at,
         "input_fetched_at": snapshot["fetched_at"],

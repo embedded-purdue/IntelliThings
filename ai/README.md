@@ -31,6 +31,18 @@ main.py → agent/pipeline.py
 | Operate the broker | [`deployment/mosquitto/README.md`](deployment/mosquitto/README.md) |
 | Use the ESP32 emulator | [`emulator/README.md`](emulator/README.md) |
 
+## Live demo presentation
+
+With `DEMO_INTENTS_ENABLED=1`, the AI records at most one justified requested
+change in Home Assistant per cycle, using 43 allowlisted helpers. It does not
+change the demo master or observed readings. `DEMO_STATE_WATCH_ENABLED=1` enables
+snapshot freshness checks; install the demo watcher service to trigger inference
+when a new demo state arrives, with the five-minute timer as fallback.
+
+- [Live dashboard installation](deployment/dashboard/README.md)
+- [Zircon floorplan, heatmap, priority cards and idle orbit](docs/3d-floorplan-plan.md)
+- [Requested-state helper setup](deployment/home_assistant/README.md)
+
 ## Layout
 
 ```text

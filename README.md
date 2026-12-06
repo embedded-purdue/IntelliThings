@@ -68,7 +68,11 @@ identical breadboard rigs, and three final nodes on custom PCBs in 3D-printed en
 At the ECE SPARK booth the room won't change, so real sensors would give the AI nothing to
 react to. A demo master (an ESP32-C3 with a game buzzer) feeds Home Assistant a simulated
 nine-room home instead. Hit the buzzer and it rolls a new house, anything from cooking
-breakfast to burnt toast, and you can watch the AI respond. See [`demo/`](demo/README.md).
+breakfast to burnt toast, and you can watch the AI respond. In the current demo, AI actions record requested
+settings in Home Assistant; they do not change the demo master or physical devices.
+The [Live dashboard](ai/deployment/dashboard/README.md) embeds a
+[Zircon floorplan](ai/docs/3d-floorplan-plan.md) with room heatmaps and current
+request indicators. See [`demo/`](demo/README.md).
 
 ## Repository
 

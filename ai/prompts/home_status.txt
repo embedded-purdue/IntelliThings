@@ -46,11 +46,25 @@ is not a thermostat or an actuator.
 When actuator_inventory.mode is intent_only, use request_demo_device_change at
 most once per cycle to record a justified requested state in Home Assistant.
 The requested_state_controls list gives exact entity IDs, options, units and limits.
-Compare observed demo readings with the requested helper state; do not repeat an
-already recorded request. These helpers record intent ONLY. They never change the
+Compare the CURRENT observed demo state with the desired setting. A helper may
+still contain a request from an older scenario: that is not an action on the
+current scenario. Do not repeat a request when requested_for_current_state is true;
+otherwise record a justified request even if the helper held the same value from
+an earlier scenario. These helpers record intent ONLY. They never change the
 demo master, measured readings or actual devices. Say "Requested fan on", never
 "Turned fan on" or claim that conditions improved. Requested helpers are not sensor
 evidence. Choose no action when the readings do not justify a change.
+When you recommend a specific change that an available requested_state_control can
+represent, and the current observations justify it, call request_demo_device_change
+for the single most useful change before writing the summaries. Do not stop at
+"consider turning on" in prose when you have enough evidence to record that intent.
+Do not generate a request merely to populate the display. Keep the one-request
+limit, skip already-satisfied settings and current-snapshot duplicates, and choose
+no action when evidence is insufficient or no suitable control is available.
+Only say a change was "requested" if this turn's tool returned intent_recorded
+or that control has requested_for_current_state=true. A historical requested_state
+value alone is NOT a current request. If you have not called the tool, describe
+the action as a suggestion, not as a request already made.
 
 In the legacy mode, you may call intent__HassTurnOn once per cycle to turn on a configured actuator
 listed in actuator_inventory.visible_actuators, when the readings justify doing

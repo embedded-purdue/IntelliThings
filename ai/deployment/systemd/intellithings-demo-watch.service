@@ -1,0 +1,16 @@
+[Unit]
+Description=Watch demo snapshots and trigger current-state AI assessments
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/IntelliThings
+ExecStart=%h/IntelliThings/.venv/bin/python %h/IntelliThings/ai/tools/watch_demo.py
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
