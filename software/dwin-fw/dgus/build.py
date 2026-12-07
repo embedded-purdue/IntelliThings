@@ -49,7 +49,7 @@ def collect_icons():
         icons.images.append(s.image)
     merged = {}
     for st in ui.STYLES:
-        key = (st.size, st.weight, st.fg, st.bg)
+        key = (st.size, st.weight, st.fg, st.bg, st.slots)
         if key not in merged:
             merged[key] = GlyphSetEntry(key, [], None)
             merged[key].chars = ""
@@ -57,8 +57,8 @@ def collect_icons():
         e.styles.append(st.name)
         e.chars = "".join(sorted(set(e.chars) | set(st.chars)))
     for key, e in merged.items():
-        size, weight, fg, bg = key
-        e.gs = g.build_glyph_set(g.TextStyle("+".join(e.styles), size, weight, fg, bg, e.chars))
+        size, weight, fg, bg, slots = key
+        e.gs = g.build_glyph_set(g.TextStyle("+".join(e.styles), size, weight, fg, bg, e.chars, slots))
         e.first = len(icons.images)
         icons.images += [e.gs.glyphs[c].image for c in e.chars]
         icons.sets.append(e)
@@ -188,8 +188,9 @@ def page_controls(name, parts, trend_vps, qr_vp, scrim_vp):
         for vp in trend_vps:
             recs.append(F.basic_graphics(vp))
     layer("MAIN")
-    if name == "HOME":
-        recs.append(F.brightness_area(scrim_vp, (0, 0, d.W - 1, d.H - 1)))
+    # No full-screen brightness control (the toast's backdrop scrim): on the panel the home screen
+    # looked dimmer than the backlight allows, and this control covered all of it. The toast
+    # still shows, just without darkening the screen behind it.
     layer("OVER")
     if name == "SETUP":
         x0, y0, size = p.SETUP_QR
@@ -343,7 +344,7 @@ def build(check=False):
     init[signature_vp] = ui.SIGNATURE_VALUE
 
     files = {
-        "T5LCFG_800480.CFG": F.write_cfg(background_icl=ui.BG_ICL),
+        "T5LCFG_800480.CFG": F.write_cfg(background_icl=ui.BG_ICL, brightness=100),  # full backlight from power-on
         "13TouchFile.bin": F.TOUCH_FILE_EMPTY,
         "14ShowFile.bin": show,
         "22_Config.bin": F.write_init_file(init),

@@ -260,6 +260,49 @@ def spinner(f, cx, cy, r, phase, colour, width=2.5):
     f.arc(cx, cy, r, a, a + 100, colour, width)
 
 
+# The IntelliThings mark (brand kit v2, "house-node"), on its 100-unit grid: five dots joined by
+# bars, roof at about 40 degrees. From 3-Icon/IntelliThings-icon-*.svg.
+LOGO_BARS = [
+    [(23.878, 48.244), (29.278, 48.244), (29.278, 75.8), (23.878, 75.8)],
+    [(24.843, 46.175), (48.265, 26.531), (51.735, 30.669), (28.313, 50.313)],
+    [(51.735, 26.531), (75.157, 46.175), (71.687, 50.313), (48.265, 30.669)],
+    [(70.722, 48.244), (76.122, 48.244), (76.122, 75.8), (70.722, 75.8)],
+    [(26.578, 73.1), (73.422, 73.1), (73.422, 78.5), (26.578, 78.5)],
+]
+# Dots in order around the house: bottom left, up, roof, down, bottom right
+LOGO_DOTS = [(26.578, 75.8), (26.578, 48.244), (50.0, 28.6), (73.422, 48.244), (73.422, 75.8)]
+LOGO_DOT_R = 5.8
+LOGO_W, LOGO_H = 58.444, 58.8  # outline, dots included
+LOGO_CX, LOGO_CY = 50.0, 52.2
+
+
+
+def logo_mark(f, cx, cy, height, colour, dot_colour=None):
+    """the IntelliThings mark, `height` px tall, centred on (cx, cy); dots in `dot_colour`"""
+    k = height / LOGO_H
+
+    def at(x, y):
+        return (cx + (x - LOGO_CX) * k, cy + (y - LOGO_CY) * k)
+
+    for bar in LOGO_BARS:
+        f.poly([at(x, y) for x, y in bar], fill=colour)
+    for x, y in LOGO_DOTS:
+        px, py = at(x, y)
+        f.circle(px, py, LOGO_DOT_R * k, fill=dot_colour or colour)
+
+
+def logo_badge(f, cx, cy, height, mode="idle"):
+    """the AI card's mark, still: white with accent dots (alert red, offline grey)"""
+    if mode == "offline":
+        logo_mark(f, cx, cy, height, FAINT)
+        return
+    if mode == "alert":
+        logo_mark(f, cx, cy, height, BAD)
+        return
+    # dots in the accent of the "IntelliThings" label beside it
+    logo_mark(f, cx, cy, height, TEXT, ACCENT)
+
+
 def orb(f, cx, cy, r, phase, mode="idle"):
     """orb animation loop"""
     colour = {"idle": ACCENT, "thinking": ACCENT, "alert": BAD, "offline": FAINT}[mode]

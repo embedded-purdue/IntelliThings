@@ -69,8 +69,8 @@ UNITS = " °FC%pmµg/³lxinde"
 AMPM = "AMP"
 
 
-def T(name, size, weight, fg, bg, chars=g.TEXT_CHARS):
-    return g.TextStyle(name, size, weight, fg, bg, chars)
+def T(name, size, weight, fg, bg, chars=g.TEXT_CHARS, slots=""):
+    return g.TextStyle(name, size, weight, fg, bg, chars, slots)
 
 
 def _state_styles():
@@ -117,7 +117,7 @@ STYLES = [
     T("ALERT_TITLE_BAR", 18, "demi", d.TEXT, d.ALERT_BG, LABEL),
     T("ALERT_TOPBAR", 14, "medium", d.MUTED, d.ALERT_BG, LABEL),
     # home page styles
-    T("CLOCK", 104, "medium", d.TEXT, d.BG, g.NUMERIC),
+    T("CLOCK", 104, "bold", d.TEXT, d.BG, g.NUMERIC, slots="medium"),  # bold, on medium's spacing
     T("AMPM", 104 * 0.27, "demi", d.MUTED, d.BG, AMPM),
     T("DATE", 20, "medium", d.MUTED, d.BG, LABEL),
     T("CARD_HEADER", 15, "demi", d.ACCENT, d.SURFACE, LABEL),

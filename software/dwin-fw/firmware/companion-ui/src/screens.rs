@@ -207,7 +207,7 @@ enum Bar {
 fn top_bar(
     c: &mut Canvas,
     m: &Model,
-    now: u64,
+    _now: u64,
     title: &str,
     label: Option<&str>,
     baked: Option<&str>,
@@ -219,30 +219,14 @@ fn top_bar(
     };
     c.text(Layer::Main, title_style, title, 24, 33, Align::Left);
     let mut x: i16 = 776;
-    let mut synced: String<48> = String::new();
     let offline = m.hub == Hub::Offline && bar == Bar::Normal;
+    // No connection text ("Connecting…", "Synced …"): the icons sit at the right edge and say it,
+    // the hub icon with its warning dot when offline. A page's own label still shows before them.
     if let Some(b) = baked {
         x -= label_style.width(b) + 14;
-    } else {
-        let text = match label {
-            Some(t) => t,
-            None => match (m.hub, m.synced_ms) {
-                (Hub::Offline, _) => "Hub offline",
-                (Hub::Connecting, _) => "Connecting…",
-                (Hub::Online, Some(at)) => {
-                    let age = clock::age(((now.saturating_sub(at)) / 1000) as i64);
-                    let _ = write!(synced, "Synced {}", age.as_str());
-                    synced.as_str()
-                }
-                (Hub::Online, None) => "Online",
-            },
-        };
-        let st = if offline {
-            &style::TOPBAR_WARN
-        } else {
-            label_style
-        };
-        x -= c.text(Layer::Main, st, text, x, 33, Align::Right) + 14;
+    } else if let Some(text) = label {
+        // baseline 32: the capitals centre on the title's line (y 26.5), as do the icons below
+        x -= c.text(Layer::Main, label_style, text, x, 32, Align::Right) + 14;
     }
     let (hub, wifi, person) = match bar {
         Bar::Normal => (
@@ -260,15 +244,15 @@ fn top_bar(
         ),
         Bar::Alert => (sprite::ALERT_HUB, sprite::ALERT_WIFI, sprite::ALERT_PERSON),
     };
-    c.sprite_at(Layer::Main, hub, x - 8, 25);
+    c.sprite_at(Layer::Main, hub, x - 8, 27);
     if offline {
-        c.sprite_at(Layer::Main, sprite::HUB_OFF_DOT, x - 1, 18);
+        c.sprite_at(Layer::Main, sprite::HUB_OFF_DOT, x - 1, 20);
     }
     x -= 32;
-    c.sprite_at(Layer::Main, wifi, x - 8, 23);
+    c.sprite_at(Layer::Main, wifi, x - 8, 26);
     x -= 32;
     if m.here.presence {
-        c.sprite_at(Layer::Main, person, x - 8, 24);
+        c.sprite_at(Layer::Main, person, x - 8, 27);
     }
 }
 

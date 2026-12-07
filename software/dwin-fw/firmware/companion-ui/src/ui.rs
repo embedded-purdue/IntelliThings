@@ -63,7 +63,7 @@ impl Ui {
         match screen {
             Screen::Night => 30,
             Screen::Away => 40,
-            _ => 80,
+            _ => 100,
         }
     }
 

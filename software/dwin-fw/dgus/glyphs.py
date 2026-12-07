@@ -23,6 +23,10 @@ class TextStyle:
     fg: tuple
     bg: tuple
     chars: str = TEXT_CHARS
+    # Optional: another weight whose spacing and line metrics the glyphs keep. Each glyph is
+    # drawn centred in that weight's advance, so the layout tables stay the same (the clock
+    # draws bold on the spacing it had in medium; the digits come out monospaced).
+    slots: str = ""
 
 
 @dataclass
@@ -51,14 +55,34 @@ def _supersampled_font(style):
 
 def build_glyph_set(style):
     f = _supersampled_font(style)
-    asc, desc = f.getmetrics()
+    slot_font = d.font_px(round(style.size * d.S), style.slots) if style.slots else None
+    asc, desc = (slot_font or f).getmetrics()
     # cell pixel bounds
     ascent = -(-asc // d.S) + 1
     height = ascent + -(-desc // d.S) + 1
     gs = GlyphSet(style=style, ascent=ascent, height=height)
     for ch in style.chars:
-        gs.glyphs[ch] = _render(style, f, ch, ascent, height)
+        gs.glyphs[ch] = (_render_in_slot(style, f, slot_font, ch, ascent, height) if slot_font
+                         else _render(style, f, ch, ascent, height))
     return gs
+
+
+def _render_in_slot(style, f, slot_font, ch, ascent, height):
+    """`ch` in font `f`, centred in the advance it has in `slot_font`"""
+    slot2x = slot_font.getlength(ch)
+    width = max(1, -(-int(slot2x) // d.S))
+    img = Image.new("RGB", (width * d.S, height * d.S), style.bg)
+    if ch != " ":
+        x = (slot2x - f.getlength(ch)) / 2
+        y = ascent * d.S
+        if ch == ":":
+            # centre the colon on the digits' height, not on the lowercase x-height
+            c0, c1 = f.getbbox(":", anchor="ls")[1::2]
+            d0, d1 = f.getbbox("0", anchor="ls")[1::2]
+            y += round((d0 + d1) / 2 - (c0 + c1) / 2)
+        ImageDraw.Draw(img).text((x, y), ch, font=f, fill=style.fg, anchor="ls")
+    img = img.resize((width, height), Image.LANCZOS)
+    return Glyph(char=ch, image=d.rgb666_image(img), advance=slot2x / d.S, x_offset=0)
 
 
 def _render(style, f, ch, ascent, height):

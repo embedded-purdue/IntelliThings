@@ -50,6 +50,24 @@ def orb_sprites(prefix, r, bg):
     return out
 
 
+# How tall the mark is in the AI card: about the old orb's size, with the same sprite box
+LOGO_BADGE_H = 24
+
+
+def logo_sprites(prefix, r, bg):
+    """the AI card's mark, in the orb's frames and box (same names, count and size, so the
+    firmware is unchanged). The mark is still: every frame of a mode is the same picture."""
+    box = round(r * 1.12 * (1 + 8 * 0.09) * 2 + 4)
+    out = []
+    for mode in ("idle", "thinking", "alert", "offline"):
+        f = _canvas(box, box, bg)
+        d.logo_badge(f, box / 2, box / 2, LOGO_BADGE_H, mode)
+        image = f.done()
+        for k in range(ORB_FRAMES if mode != "offline" else 1):
+            out.append(Sprite(f"{prefix}_{mode}_{k}", image))
+    return out
+
+
 def spinner_sprites(prefix, r, colour, bg):
     box = round(r * 2 + 6)
     out = []
@@ -257,7 +275,8 @@ def catalog():
         s.append(icon_sprite(f"room_person_faint_{state}", "person", 18, d.FAINT, p.room_fill(state), box=24))
     s.append(icon_sprite("room_bulb", "bulb", 16, d.MODERATE, d.mix(d.BG, d.SURFACE, 0.5)))
     # agent orbs
-    s += orb_sprites("orb", 11, d.SURFACE)
+    # the AI card shows the IntelliThings mark where the orb was
+    s += logo_sprites("orb", 11, d.SURFACE)
     s += orb_sprites("alert_orb", 10, d.ALERT_CARD)
     s += orb_sprites("boot_orb", 34, d.BG)
     s.append(Sprite("caret", Image.new("RGB", (3, 25), d.rgb666(d.ACCENT))))
