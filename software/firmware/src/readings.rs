@@ -15,6 +15,8 @@ static LATEST: Mutex<CriticalSectionRawMutex, RefCell<Readings>> =
         pm2_5: None,
         pm10: None,
         presence: None,
+        fan_on: None,
+        light_on: None,
         text: None,
     }));
 
@@ -51,6 +53,15 @@ pub struct Readings {
     pub pm10: Option<u16>,
 
     pub presence: Option<bool>,
+
+    /// Whether the room's fan is running. Not measured by this node: it comes from MQTT
+    /// (the demo snapshot today). Left out of the published JSON when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fan_on: Option<bool>,
+
+    /// Whether the room's light is on. Same source and rules as `fan_on`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light_on: Option<bool>,
 
     /// Latest AI summary for the display; omitted when no summary is present.
     #[serde(

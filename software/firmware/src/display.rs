@@ -2,6 +2,8 @@
 //! The main loop hands over sensor readings in the VP map's format (`docs/interfaces/display-vp-map.md`).
 //! The display task decodes them, picks the screen and draws it on the panel over UART.
 
+use core::mem::discriminant;
+
 use companion_ui::dgus::Link;
 use companion_ui::director::{Director, Settings};
 use companion_ui::model::Model;
@@ -39,6 +41,24 @@ pub fn set_summary(text: &str) {
         words[i / 2] |= (*byte as u16) << if i % 2 == 0 { 8 } else { 0 };
     }
     SUMMARY_WORDS.signal(words);
+}
+
+/// What the screen says while the agent works. Empty text clears it.
+const THINKING_TEXT: &str = "Thinking…";
+
+static THINKING_STATE: Signal<CriticalSectionRawMutex, [u16; vp_map::THINKING_WORDS]> =
+    Signal::new();
+
+/// Shows or clears the agent's thinking state. On Home the screen shows a thinking line and
+/// the light bar plays Thinking. A new summary also ends it (the display clears it itself).
+pub fn set_thinking(thinking: bool) {
+    let mut words = [0; vp_map::THINKING_WORDS];
+    if thinking {
+        for (i, byte) in THINKING_TEXT.as_bytes().iter().enumerate() {
+            words[i / 2] |= (*byte as u16) << if i % 2 == 0 { 8 } else { 0 };
+        }
+    }
+    THINKING_STATE.signal(words);
 }
 
 // Too big for a task's stack: the UI keeps a copy of the panel's drawing memory
@@ -80,10 +100,12 @@ fn round(x: f32) -> f32 {
     if x >= 0.0 { x + 0.5 } else { x - 0.5 }
 }
 
-/// Hands the latest snapshot to the display task after sensors or MQTT update it.
+/// Hands the latest snapshot to the display task (and the device states to the light bar)
+/// after sensors or MQTT update it.
 pub fn update() {
     let reading = readings::latest();
     SENSOR_WORDS.signal(reading.to_words());
+    crate::light_bar::show_devices(&reading);
 }
 
 /// Sets the display clock. The display keeps counting from here, so call it once per sync.
@@ -104,6 +126,8 @@ pub async fn task(tx: UartTx<'static, Async>) {
     let inputs = INPUTS.take();
     let mut model = Model::default();
     let mut director = Director::new(Settings::default());
+    // Logged when the light bar switches to a different kind of pattern
+    let mut last_pattern = None;
 
     loop {
         let now = Instant::now().as_millis();
@@ -119,6 +143,13 @@ pub async fn task(tx: UartTx<'static, Async>) {
             println!("Display refused the clock: {:?}", err);
         }
 
+        // Before the summary: a summary arriving in the same frame should end the thinking
+        if let Some(words) = THINKING_STATE.try_take()
+            && let Err(err) = inputs.write(vp_map::THINKING, &words, now)
+        {
+            println!("Display refused the thinking state: {:?}", err);
+        }
+
         if let Some(words) = SUMMARY_WORDS.try_take()
             && let Err(err) = inputs.write(vp_map::MESSAGE_TEXT, &words, now)
         {
@@ -127,8 +158,14 @@ pub async fn task(tx: UartTx<'static, Async>) {
 
         inputs.apply(&mut model, &mut director.settings, now);
         // decide() also tracks presence and boot timing, so it runs every frame
-        let decided = director.decide(&model, now).screen;
-        let screen = inputs.screen().unwrap_or(decided);
+        let decision = director.decide(&model, now);
+        let screen = inputs.screen().unwrap_or(decision.screen);
+        // The light bar follows the same state: calm glow or air meter on Home, greeting, night...
+        crate::light_bar::set_pattern(decision.pattern, decision.pattern_t);
+        if last_pattern.is_none_or(|p| discriminant(&p) != discriminant(&decision.pattern)) {
+            println!("Light bar: {:?}", decision.pattern);
+            last_pattern = Some(decision.pattern);
+        }
 
         if let Err(err) = ui.frame(&mut link, screen, &model, now).await {
             println!("Display UART error: {:?}", err);

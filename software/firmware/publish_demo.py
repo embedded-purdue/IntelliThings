@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish a random demo snapshot. Install the dependency: pip install paho-mqtt."""
+"""Publish demo snapshots or cycle light bar patterns. Requires paho-mqtt."""
 
 import argparse
 from datetime import datetime, timezone
@@ -8,11 +8,80 @@ from pathlib import Path
 import random
 import socket
 import sys
+import time
 import tomllib
 
 
 DEFAULT_TOPIC = "intellithings/demo/living_room"
+INFERENCE_TOPIC = "intellithings/ai/inference_status"
+SUMMARY_TOPIC = "intellithings/ai/rooms/living_room/summary"
 DEFAULT_CONFIG = Path(__file__).resolve().parent / ".cargo" / "esp-config.toml"
+
+
+def light_bar_steps(topic, seconds):
+    """Use existing firmware inputs; each snapshot replaces all room readings."""
+    baseline = {
+        "temperature_c": 22.0, "humidity_pct": 45.0, "voc_index": 100,
+        "co2_ppm": 600, "pm1_0_ugm3": 2, "pm2_5_ugm3": 5,
+        "pm10_ugm3": 8, "lux": 300.0, "distance_mm": 500,
+        "presence": True, "fan_on": False, "light_on": False, "text": "",
+    }
+    stop = (INFERENCE_TOPIC, {"state": "stop thinking"})
+    reset = [stop, (topic, baseline)]
+    steps = [("Air glow: good air, devices off", reset, seconds)]
+    for ppm in (1000, 1500, 2200):
+        steps.append((f"Air meter: CO2 {ppm} ppm",
+                      [(topic, {**baseline, "co2_ppm": ppm})], seconds))
+    steps.extend([
+        ("Fan Speed: 60%", [(topic, {**baseline, "fan_on": True})], seconds),
+        ("Mirror Lights: warm, 60%", [(topic, {**baseline, "light_on": True})], seconds),
+        # Give the display time to clear the summary and device override first.
+        ("Return to air glow", [(topic, baseline)], seconds),
+        ("Thinking: comet", [(INFERENCE_TOPIC, {"state": "start thinking"})], seconds),
+        ("Unread: breathing (summary also ends Thinking)", [(SUMMARY_TOPIC, {
+            "text": "Light bar demo completed at "
+                    + datetime.now(timezone.utc).isoformat(timespec="microseconds"),
+        })], seconds),
+        ("Clear demo states; return to air glow", reset, 0),
+    ])
+    return steps, reset
+
+
+def run_light_bar_demo(args, parser):
+    steps, reset = light_bar_steps(args.topic, args.step_seconds)
+    if args.dry_run:
+        for label, messages, seconds in steps:
+            print(f"{label} ({seconds:g}s)")
+            for topic, payload in messages:
+                print(f"  {topic}: {json.dumps(payload)}")
+        return 0
+
+    auth = load_auth(args.config)
+    try:
+        from paho.mqtt import client as mqtt, publish
+    except ImportError:
+        parser.error("Install the dependency first: python3 -m pip install paho-mqtt")
+    socket.setdefaulttimeout(10)
+
+    def send(messages):
+        publish.multiple(
+            [{"topic": topic, "payload": json.dumps(payload), "qos": 1, "retain": False}
+             for topic, payload in messages],
+            hostname=args.host, port=args.port, auth=auth, protocol=mqtt.MQTTv5,
+        )
+
+    print("Firmware must use --features demo. Home patterns need daytime (06:30–22:30).")
+    try:
+        for label, messages, seconds in steps:
+            print(label, flush=True)
+            send(messages)
+            time.sleep(seconds)
+    except KeyboardInterrupt:
+        print("\nDemo interrupted; clearing demo states.")
+        return 130
+    finally:
+        send(reset)
+    return 0
 
 
 def load_auth(path):
@@ -48,9 +117,19 @@ def main():
     parser.add_argument("--text", help="Override the display summary")
     parser.add_argument("--retain", action="store_true", help="Keep the snapshot on the broker")
     parser.add_argument("--dry-run", action="store_true", help="Print JSON without connecting")
+    parser.add_argument("--light-bar-demo", action="store_true",
+                        help="Cycle air glow, meters, fan, mirror, Thinking and Unread")
+    parser.add_argument("--step-seconds", type=float, default=8.0,
+                        help="Seconds per light bar demo step (default: 8)")
     args = parser.parse_args()
+    if not 0 < args.step_seconds <= 3600:
+        parser.error("--step-seconds must be greater than zero and at most 3600")
+    if args.light_bar_demo and (args.json or args.text is not None or args.retain):
+        parser.error("--light-bar-demo cannot be combined with --json, --text or --retain")
 
     try:
+        if args.light_bar_demo:
+            return run_light_bar_demo(args, parser)
         if args.json:
             payload = json.loads(args.json.read_text(encoding="utf-8"))
         else:
@@ -87,10 +166,10 @@ def main():
         # Leave room for the topic and MQTT headers within the firmware's 2048-byte limit.
         if len(encoded.encode("utf-8")) + len(args.topic.encode("utf-8")) + 64 > 2048:
             parser.error("Payload is too large for the firmware's MQTT packet limit")
-        auth = load_auth(args.config)
         if args.dry_run:
             print(encoded)
             return 0
+        auth = load_auth(args.config)
 
         try:
             from paho.mqtt import client as mqtt, publish

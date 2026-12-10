@@ -1,5 +1,8 @@
 # Firmware
 
+For the **light bar** (states, animations, and how to drive them from MQTT), see
+[`LIGHT_BAR.md`](LIGHT_BAR.md).
+
 For the standalone **C LED strip test** on GPIO10, see
 [`led_strip_test_c/README.md`](led_strip_test_c/README.md) for ESP-IDF setup,
 compile, and flash commands.
@@ -50,6 +53,9 @@ cargo build                # build normal sensor firmware
 Demo builds skip starting the PMS5003, LD2410C, and I2C sensor tasks.
 The display, network, and LED initialization still run. Instead of publishing
 sensor readings, the demo MQTT task subscribes at QoS 1 to
+`intellithings/demo/living_room` (the topic `publish_demo.py` publishes to) using the
+configured broker and credentials. It stores the JSON `text` field in `readings::latest().text`, then
+calls `display::update()` to display the shared snapshot, for example:
 `intellithings/demo/living_room` using the configured broker and credentials.
 Demo messages accept sensor fields using the same names as `Readings::to_json()`
 (such as `temperature_c` and `humidity_pct`). Each valid demo message replaces
@@ -77,10 +83,15 @@ capacity. The subscriber accepts MQTT packets up to 2048 bytes.
 
 Both normal and demo builds also subscribe at QoS 1 to
 `intellithings/ai/inference_status`. A payload of `{"state":"start thinking"}`
-calls `led::start_animation()`, and `{"state":"stop thinking"}` calls
-`led::stop_animation()`. These are placeholder functions that currently log the
-requested action. Invalid JSON, missing states, and unknown states are ignored.
+calls `display::set_thinking(true)`, which writes "Thinking…" to the display's
+`THINKING` input: Home shows a thinking line and the light bar plays Thinking.
+`{"state":"stop thinking"}` clears it, and so does a new summary. Invalid JSON, missing states, and unknown states are ignored.
 The task keeps listening and reconnects after failures.
+
+The light bar follows the snapshot too: air quality, a new `text` (Unread) and
+`presence` go through the display, and `fan_on` / `light_on` show Fan Speed / Mirror
+Lights (the fan wins when both are on; a missing field counts as off). See
+[`LIGHT_BAR.md`](LIGHT_BAR.md#demo-mode).
 
 ## Current implementation
 

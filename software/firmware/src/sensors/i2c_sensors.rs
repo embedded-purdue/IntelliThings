@@ -8,6 +8,9 @@ use esp_hal::{Async, i2c::master::{Config, I2c}, peripherals::{GPIO6, GPIO7, I2C
 use esp_println::println;
 use crate::{display, sensors, readings::{self, Readings}};
 
+// Subtract 6°F from the reported temperature; readings are stored in Celsius.
+const TEMPERATURE_OFFSET_C: f32 = 0.0 * 5.0 / 9.0;
+
 pub fn start(spawner: Spawner, 
     sda: GPIO6<'static>, 
     scl: GPIO7<'static>,
@@ -64,7 +67,7 @@ async fn run(bus: RefCell<I2c<'static, Async>>) {
         match result {
             Ok(()) => {
                 println!("{}", sht41);
-                readings.temperature_c = Some(sht41.temperature_c);
+                readings.temperature_c = Some(sht41.temperature_c + TEMPERATURE_OFFSET_C);
                 readings.humidity_percent = Some(sht41.humidity_percent);
             }
             Err(err) => {
