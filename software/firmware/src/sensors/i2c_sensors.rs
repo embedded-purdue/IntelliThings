@@ -9,7 +9,7 @@ use esp_println::println;
 use crate::{display, sensors, readings::{self, Readings}};
 
 // Subtract 6°F from the reported temperature; readings are stored in Celsius.
-const TEMPERATURE_OFFSET_C: f32 = -6.0 * 5.0 / 9.0;
+const TEMPERATURE_OFFSET_C: f32 = 0.0 * 5.0 / 9.0;
 
 pub fn start(spawner: Spawner, 
     sda: GPIO6<'static>, 

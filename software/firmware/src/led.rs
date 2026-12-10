@@ -32,7 +32,7 @@ const RESET: PulseCode = PulseCode::new(Level::Low, 16_000, Level::Low, 16_000);
 /// you wire up; a shorter value leaves the extra LEDs dark.
 ///
 /// Each pixel costs 96 bytes of static RAM and ~30 µs per frame with interrupts off.
-pub const NUM_LEDS: usize = 26;
+pub const NUM_LEDS: usize = 23;
 
 /// Pulses for one frame: 24 per pixel, plus reset and end marker.
 const FRAME_LEN: usize = NUM_LEDS * BITS_PER_PIXEL + 2;
