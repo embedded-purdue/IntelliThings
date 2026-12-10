@@ -142,7 +142,21 @@ normal sensor pass leaves them `None`, which counts as off.
 ```bash
 python publish_demo.py --json room.json   # e.g. {"co2_ppm":1500,"fan_on":true,"presence":true}
 python publish_demo.py --text "Opening a window would help"
+python publish_demo.py --light-bar-demo                  # about 72 seconds
+python publish_demo.py --light-bar-demo --step-seconds 5 # shorter steps
+python publish_demo.py --light-bar-demo --dry-run        # preview without MQTT
 ```
+
+The light bar sequence sends good air, three CO₂ meter levels, Fan Speed, Mirror Lights,
+Thinking and Unread, then clears the summary, Thinking and device states. It uses the
+existing demo, inference-status and room-summary topics; messages are not retained.
+Ctrl+C also attempts to clear those states. Run against firmware built with `--features demo`.
+The sequence sets presence true and turns devices off for the Home patterns. Night mode
+(22:30–06:30 on the device's clock) still takes priority over air glow, meters, Thinking and
+Unread. Greeting, Boot, Setup and Alert can also temporarily hide them. Avoid running the
+AI publisher at the same time because it uses the same status and summary topics.
+Sunrise, wind-down, countdown and compare still require firmware-side triggers; this
+script only exercises the patterns already reachable over MQTT.
 
 ## What the hub sends today
 
