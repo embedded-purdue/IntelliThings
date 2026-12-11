@@ -140,3 +140,21 @@ attribute; retained room messages populate their states immediately. It does not
 edit dashboards or expose the generated summaries to Assist. If an entity was
 manually renamed, check its registry entry before rerunning to avoid another
 summary entity for that room. Use `--inference-file` for a different state directory.
+
+## Demo master v1.2 update triggers
+
+The demo watcher subscribes to `intellithings/demo/home/updated` with QoS 1.
+It accepts non-retained `home_updated` events from every source, including the
+scenario loop. After a two-second settling delay and a successful current-state
+HTTP refresh, it starts `intellithings-context.service`. If inference is active,
+new events coalesce into one run for the newest state. The five-minute timer
+remains a backup; HTTP state polling maintains indicators without triggering runs.
+
+The last 512 event IDs and newest pending event persist in
+`~/.local/state/intellithings/mcp/demo_events.json`; duplicates are ignored across
+watcher restarts. Malformed/retained events are ignored. MQTT reconnects retry
+after three seconds. Because update events are not retained, events sent while
+the listener is disconnected may be missed; the timer provides recovery.
+
+Install `ai/requirements.txt` (includes aiomqtt), then restart
+`intellithings-demo-watch.service` after changing this listener.

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Watch demo-master snapshots, refresh conditional indicators, and trigger the AI.
 
-Reads the demo master's HTTP API only. Publishes presentation topics through HA.
+Subscribes to MQTT home_updated events for inference triggers.
+Reads the demo master HTTP API for current-state indicators and publishes through HA.
 Does not change the demo master's settings or values.
 """
 
@@ -11,13 +12,12 @@ import json
 import os
 from pathlib import Path
 import sys
-import time
 
 import httpx
 from dotenv import load_dotenv
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from agent import demo_state
+from agent import demo_state, demo_events
 from agent.storage import write_json, timestamp
 
 ROOMS = [
@@ -71,7 +71,8 @@ async def run():
     cache = {}
     previous = None
     pending = None
-    changed_at = 0
+    events = demo_events.EventQueue(demo_state.state_dir() / "demo_events.json")
+    listener = asyncio.create_task(demo_events.listen(events))
     failures = 0
     async with httpx.AsyncClient(timeout=5) as device, httpx.AsyncClient(
         base_url=os.environ["HA_BASE_URL"].rstrip("/"), headers=headers, timeout=8
@@ -136,8 +137,8 @@ async def run():
                             "rooms": rooms,
                         },
                     )
-                    previous, pending, changed_at = identity, identity, time.monotonic()
-                    print(f"New demo state {identity}; assessment queued", flush=True)
+                    previous = identity
+                    print(f"New demo state {identity}; observations refreshed", flush=True)
                     for room in ROOMS:
                         await publish(
                             f"intellithings/ai/intents/{room}",
@@ -154,8 +155,10 @@ async def run():
                             "state_id": identity,
                         },
                     )
+                pending = events.data["pending"]
+                ready = events.ready()
                 active = await service_active()
-                if pending and time.monotonic() - changed_at >= 1.5 and not active:
+                if ready and not active:
                     proc = await asyncio.create_subprocess_exec(
                         "systemctl",
                         "--user",
@@ -164,7 +167,8 @@ async def run():
                         "intellithings-context.service",
                     )
                     if await proc.wait() == 0:
-                        pending = None
+                        events.acknowledge(ready["event"]["event_id"])
+                        pending = events.data["pending"]
                         active = True
                 record = demo_state.read("inference.json")
                 if pending:

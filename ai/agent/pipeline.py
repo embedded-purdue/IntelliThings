@@ -56,7 +56,8 @@ async def run_cycle(args):
         mcp_url=args.url,
         ha_token=token,
         ha_base_url=base,
-        genai_api_key=os.getenv("GENAI_API_KEY", "").strip(),
+        genai_api_key=(os.getenv("GENAI_API_KEY", "").strip()
+                       if os.getenv("GENAI_ENABLED", "1") != "0" else ""),
         genai_model=os.getenv("GENAI_MODEL", "").strip() or "gpt-oss:120b",
     )
 

@@ -265,3 +265,41 @@ class GenAITests(unittest.IsolatedAsyncioTestCase):
         execute.assert_awaited_once()
         self.assertEqual(len(files['inference.json']['actions']), 1)
         self.assertEqual(seen, ['genai.rcac.purdue.edu', 'genai.rcac.purdue.edu', 'openrouter.ai'])
+
+    async def test_purdue_separates_tool_selection_from_structured_summary(self):
+        from agent.integrations import genai
+        real_client = httpx.AsyncClient
+        bodies = []
+        def handler(request):
+            bodies.append(json.loads(request.content))
+            return httpx.Response(200, json=reply(SUMMARY))
+        schema = {'type': 'object'}
+        tools = [{'type': 'function', 'function': {'name': 'test', 'parameters': schema}}]
+        with patch.object(httpx, 'AsyncClient', side_effect=lambda **kw:
+                          real_client(transport=httpx.MockTransport(handler), **kw)):
+            await genai.complete('test-key', 'model', [], 1, 2048,
+                                 response_schema=schema, tools=tools)
+            await genai.complete('test-key', 'model', [], 1, 2048,
+                                 response_schema=schema, tools=tools, tool_choice='none')
+        self.assertNotIn('response_format', bodies[0])
+        self.assertEqual(bodies[1]['response_format']['type'], 'json_schema')
+
+    async def test_changed_demo_cancels_request_without_fallback(self):
+        cancelled = []
+        async def slow(*args, **kwargs):
+            try:
+                await asyncio.sleep(5)
+            finally:
+                cancelled.append(True)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prompt = root / 'prompt.txt'
+            prompt.write_text('Summarize')
+            with patch.object(inference.demo_state, 'current_id', side_effect=['old', 'new', 'new']), \
+                 patch.object(inference, 'complete_genai', side_effect=slow), \
+                 patch.object(inference, 'complete', AsyncMock()) as fallback:
+                with self.assertRaisesRegex(ValueError, 'Demo state changed'):
+                    await inference.infer({'context': CONTEXT, 'fetched_at': 'now', 'demo_state_id': 'old'},
+                                          root, prompt, 'key', 'model', 2, 2048, genai_api_key='test')
+                fallback.assert_not_called()
+            self.assertTrue(cancelled)

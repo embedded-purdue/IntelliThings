@@ -63,7 +63,7 @@ class IntentControllerTests(unittest.IsolatedAsyncioTestCase):
                                   prompt, 'key', 'model', 5, 2048, 'test', 'token')
             sent = json.loads(complete.call_args.args[2][1]['content'])
             self.assertNotIn('unavailable', sent['context'])
-            self.assertIn('Demo Master Bedroom', sent['context'])
+            self.assertNotIn('Demo Master Bedroom', sent['context'])  # grouped below, not duplicated
             self.assertEqual(sent['available_observations_by_room']['bedroom'][0]['state'], '22')
 
     async def test_intent_mode_disables_legacy_tools_and_journals_request(self):

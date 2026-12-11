@@ -14,7 +14,7 @@ from agent.controls import Controller, context_entities
 from agent.response import parse_response, response_schema
 from agent.rooms import discover_rooms, room_key
 from agent.integrations.mqtt import load_nodes
-from agent.storage import timestamp
+from agent.storage import timestamp, write_json
 
 
 async def infer(
@@ -111,6 +111,18 @@ async def infer(
                 "Live Context (available demo observations preferred):\n"
                 + yaml.safe_dump(filtered)
             )
+        # Measurements already appear in observations; avoid sending them twice.
+        # Keep unassigned household entities in context for the overall assessment.
+        if controller and controller.inventory.get("mode") == "intent_only":
+            ungrouped = [e for e in filtered if not (
+                e.get("domain") in ("sensor", "binary_sensor")
+                and e.get("areas") and e.get("state") not in ("unknown", "unavailable", None))]
+            model_context = "Household and non-measurement context:\n" + yaml.safe_dump(ungrouped)
+        model_inventory = dict(controller.inventory) if controller else {}
+        if "requested_state_controls" in model_inventory:
+            model_inventory["requested_state_controls"] = [
+                {k: v for k, v in c.items() if k not in ("description", "demo_state_id")}
+                for c in model_inventory["requested_state_controls"]]
         messages = [
             {"role": "system", "content": prompt},
             {
@@ -122,7 +134,7 @@ async def infer(
                         "room_inventory": rooms,
                         "available_observations_by_room": observations,
                         "actuator_inventory": (
-                            controller.inventory if controller else {}
+                            model_inventory
                         ),
                     },
                     ensure_ascii=False,
@@ -132,7 +144,11 @@ async def infer(
         tools = controller.tools if controller else []
         provider = "genai" if genai_api_key else "openrouter"
         # Bound the whole Purdue phase, leaving time for the paid fallback.
-        genai_deadline = loop.time() + min(20, max(0, deadline - loop.time()) / 2)
+        available = max(0, deadline - loop.time())
+        # Tool selection and its summary follow-up share this budget. Keep ten
+        # seconds for fallback, rather than cutting Purdue off after 20 seconds.
+        reserve = min(10, available / 2)
+        genai_deadline = deadline - reserve
         requests = []
 
         async def request(tool_choice="auto"):
@@ -142,11 +158,12 @@ async def infer(
                 requested_model = genai_model if primary else model
                 attempt = {"provider": provider, "requested_model": requested_model}
                 requests.append(attempt)
+                request_started = loop.time()
                 try:
                     remaining = (genai_deadline if primary else deadline) - loop.time()
                     if remaining <= 0:
                         raise TimeoutError()
-                    result = await (complete_genai if primary else complete)(
+                    pending_request = asyncio.create_task((complete_genai if primary else complete)(
                         genai_api_key if primary else api_key,
                         requested_model,
                         messages,
@@ -155,7 +172,17 @@ async def infer(
                         response_schema=schema,
                         tools=tools,
                         tool_choice=tool_choice,
-                    )
+                    ))
+                    try:
+                        while not pending_request.done():
+                            await asyncio.wait({pending_request}, timeout=0.5)
+                            if snapshot.get("demo_state_id") and demo_state.current_id() != snapshot["demo_state_id"]:
+                                raise ValueError("Demo state changed during request; await a fresh state")
+                        result = await pending_request
+                    finally:
+                        if not pending_request.done():
+                            pending_request.cancel()
+                            await asyncio.gather(pending_request, return_exceptions=True)
                     attempt.update(
                         response_id=result.get("response_id"), usage=result.get("usage")
                     )
@@ -181,9 +208,13 @@ async def infer(
                 except Exception as exc:
                     # Failure categories are useful without retaining credentials or API bodies.
                     attempt["error"] = type(exc).__name__
-                    if not primary:
+                    if (not primary or (snapshot.get("demo_state_id")
+                            and demo_state.current_id() != snapshot["demo_state_id"])):
                         raise
                     provider = "openrouter"
+                finally:
+                    attempt["elapsed_seconds"] = round(loop.time() - request_started, 3)
+                    write_json(output_dir / "request_status.json", {"requests": requests})
 
         result = await request()
         if result.get("tool_calls"):
