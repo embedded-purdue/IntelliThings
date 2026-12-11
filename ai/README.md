@@ -91,7 +91,7 @@ and `OPENROUTER_MODEL` in `.env`. `GENAI_MODEL` defaults to `gpt-oss:120b`.
 Purdue is tried first; model errors or invalid responses switch to OpenRouter.
 An empty Purdue key keeps OpenRouter-only operation. Exported environment
 variables take precedence. On the Pi, `HA_BASE_URL=http://127.0.0.1:8123`;
-the fallback model in the template is `openai/gpt-5.4-mini`.
+the configured model is `deepseek/deepseek-v4.1-flash-1017` through OpenRouter, with `GENAI_ENABLED=0`.
 Optional `HA_MCP_URL` overrides the MCP endpoint only.
 The agent uses `GENAI_*` and `OPENROUTER_*`, not the root template's `LLM_*` variables; it uses
 HA's configured MQTT connection rather than reading broker credentials.

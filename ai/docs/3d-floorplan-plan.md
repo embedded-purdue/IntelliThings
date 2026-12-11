@@ -6,13 +6,15 @@
 
 The saved **Demo overview** profile uses dark mode, visible floors, transparent
 low walls, a room-aware temperature heatmap at 25% opacity, and cards without
-occlusion. Idle camera rotation starts after 30 seconds. Open:
+occlusion. Idle camera rotation starts after 5 seconds. Open:
 
 http://192.168.1.2:11200/offline/viewer/?group=4eWQQeKTkgoW&project=QVlZelQ8Xb7m#vpr&id=intellithings-demo-overview
 
-Eight room overview cards are attached to existing objects. Each shows observed temperature (°C), humidity and occupancy. Clicking opens
-the full observed readings, timestamped AI assessment and requested-state helpers. A separate home card shows thinking status, overall AI summary and update time. Conditional indicators show current AI requests in blue and noteworthy device
-states in amber. Normal states are hidden.
+Zircon emphasizes agent actions: current requests appear in blue and noteworthy
+observed conditions in amber. Cards show the room, requested state transition,
+and a previous-to-target label. Room-reading cards and the home AI overview
+are hidden; HA supplies those measurements and assessments. The temperature
+heatmap remains visible, and an IntelliThings logo card identifies the overlay.
 This uses 18 monitored device objects, below the 25-device limit. Fan rotation and
 opening-door model animations are not implemented.
 
@@ -133,31 +135,31 @@ installing; select None in the layer menu to hide the heatmap.
 The demo profile defaults to dark theme, visible true-colour floors and the
 Temperature layer. Overlay assets use the parent dashboard's locally hosted
 Space Grotesk font and scoped `.intellithings-overlay` grayscale tokens. Compact
-room buttons show occupancy plus observed temperature/humidity; Enter, Space or
-click opens the original Zircon inspector, retaining all readings, AI assessments
-and requested controls. Requests are explicitly intent records. Home assessment
-keeps its generation timestamp, marks previous content while assessing, and
-marks timestamps older than ten minutes stale. Unknown readings show an em dash;
-zero remains a reading. Native expanded inspector layout is retained rather than
-reimplementing the third-party controls. On phone widths the scrolling card rail
-starts below the centre of the scene to preserve space for camera gestures.
+action buttons show requested changes or observed conditions; Enter, Space or
+click opens the native inspector. Cards choose a side and vertical order from
+their anchors' projected positions as the floorplan rotates. A small centre
+hysteresis prevents side flicker. Curved connectors are checked for intersections and suppressed when needed, with
+hover/focus giving a card's connector priority. Overflowing rails scroll. Rails begin
+below the measured logo bounds, including after resizing and font loading. Changed
+action cards fade and grow from their room anchor over 500 ms; reduced-motion
+users see immediate updates. Locally hosted Google Material SVG icons identify
+switch actions and temperature targets, with a generic adjustment icon as fallback.
 
-Active indicators sort to the top of each rail: requested intent first (blue
-arrow icon and leader arrowhead), attention second (amber), then normal room
-cards in stable room order. New indicator text scrolls its rail back to the top;
-unchanged indicators do not interrupt browsing. Expired snapshot indicators hide
-through the existing state binding. The model prompt asks for one justified,
-available requested change instead of leaving that same recommendation only in
-prose; it does not force a request or relax validation or snapshot expiry.
+The model may request up to eight distinct justified changes in one batch.
+Validation rejects duplicate targets and invalid batches before execution, and
+all results return to the model before its final descriptive room summaries.
+
+Optional browser layout regression (Playwright and Chromium required):
+`python ai/tests/browser/check_zircon_layout.py`.
 
 ## Idle camera orbit
 
-The viewer's `demo-orbit.js` starts rotating after 30 seconds without viewer
+The viewer's `demo-orbit.js` starts rotating after 5 seconds without viewer
 interaction, at 2 degrees/second. It changes only the horizontal camera angle,
 retaining the current target, elevation and zoom. Pointer movement/down, wheel,
 touch, keyboard and focus activity reset the timer. Hidden tabs, held pointers,
-native expanded inspectors and dialogs suspend the orbit. The Auto orbit button
-pauses/enables it; reduced-motion preference starts paused. It runs only in the
+native expanded inspectors and dialogs suspend the orbit. Reduced-motion preference
+disables it; there is no separate auto-orbit control card. It runs only in the
 viewer, never Designer, and sensor updates do not reset inactivity or reload it.
 
 Zircon has native continuous rotation but no idle timer/public camera API here.
@@ -167,3 +169,29 @@ Native continuous Auto Rotate remains available; the idle effect runs only while
 that setting is off. Vendor files and saved camera positions remain unchanged.
 Rerun `style_zircon_demo.py` after recreating the container; a changed camera hook
 signature fails installation instead of guessing at a new bundle.
+
+
+### Stable action overlays
+
+Compact cards live in a separate screen overlay; native Zircon labels provide
+only their projected anchor and click handler. This avoids feeding card size and
+docking translations back into the 3D label position. Card positions ease toward
+their rail slots, and vertical ordering has a 24px tolerance before swapping.
+Removed or inactive cards leave a non-interactive snapshot that fades in place
+for 260ms. There is no footer row; the whole card remains clickable. Reduced-motion
+preferences bypass entrance/exit animations and position interpolation.
+
+
+### Room connector destinations
+
+`spotlight_anchors` uses one ceiling light per room. The laundry has a matching
+ceiling-light model added at the room centre because its original plan contained
+only appliances. Household-wide activity keeps its entrance anchor. Apply these
+bindings with `map_zircon_demo.py --spotlights-only --apply`; this preserves
+existing geometry and heatmap roles and backs up the original plan.
+
+### Viewer transitions and action display
+
+Zircon shows the logo, action/attention cards and heatmap; the whole-home summary remains on the separate HA screen. No bottom summary, logo activity caption or auto-orbit control card is displayed. Idle orbit uses animation-frame updates at 2 degrees/second with a 1.2-second acceleration after five seconds idle. Heatmap samples blend over 1.6 seconds; only displayed scalar values are interpolated. A changed sample layout uses the native immediate update. Reduced motion disables these transitions. Renderer hooks are version-checked and originals remain intact.
+
+The HA admin dashboard places the latest home summary above the floorplan, a retained activity timeline on the right, and compact room cards below. Successful target actions are persisted across snapshots in `action_history.json` and published as the `sensor.intellithings_action_history` attributes, bounded to the latest 200 entries. History begins when this feature is installed; previous cycles cannot be reconstructed. Each new confirmed action records a required, single-line reason of at most 130 characters. Zircon renders each reason beneath its matching action, and HA retains it in activity history. Earlier entries without reasons remain unchanged. Spotlight attributes carry complete structured actions separately from the 255-character sensor state; stale snapshots and warning cards do not carry action explanations. The guarded sensor-row renderer hook exposes only these action attributes to the card overlay.

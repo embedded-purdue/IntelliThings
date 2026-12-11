@@ -4,6 +4,7 @@ import asyncio
 from contextlib import AsyncExitStack
 import hashlib
 import json
+from pathlib import Path
 import yaml
 from agent import demo_state
 
@@ -71,6 +72,12 @@ async def infer(
             )
             controller = Controller(session, output_dir)
             await controller.discover(snapshot)
+        demo_mode = bool(snapshot.get("demo_state_id")) or (
+            controller is not None and controller.inventory.get("mode") == "intent_only"
+        )
+        if demo_mode:
+            addendum = Path(__file__).resolve().parents[1] / "prompts/demo_mode.txt"
+            prompt += "\n\n" + addendum.read_text(encoding="utf-8").strip()
         model_context = snapshot["context"]
         if controller and controller.inventory.get("mode") == "intent_only":
             # Demo observations take precedence over disconnected legacy nodes.
@@ -130,6 +137,7 @@ async def infer(
                 "content": json.dumps(
                     {
                         "fetched_at": snapshot["fetched_at"],
+                        "outdoor_context": snapshot.get("outdoor_context", {}),
                         "context": model_context,
                         "room_inventory": rooms,
                         "available_observations_by_room": observations,
@@ -188,17 +196,10 @@ async def infer(
                     )
                     calls = result.get("tool_calls")
                     if calls:
-                        if (
-                            tool_choice == "none"
-                            or not controller
-                            or not isinstance(calls, list)
-                            or len(calls) != 1
-                        ):
-                            raise ValueError(
-                                "Only one tool call per cycle is supported"
-                            )
-                        controller.validate(calls[0])
-                    else:
+                        if tool_choice == "none" or not controller:
+                            raise ValueError("Tool calls are not available in this phase")
+                        controller.validate_batch(calls)
+                    elif not tools or tool_choice == "none":
                         parse_response(result["content"], rooms)
                     return {
                         **result,
@@ -219,18 +220,29 @@ async def infer(
         result = await request()
         if result.get("tool_calls"):
             calls = result["tool_calls"]
-            if len(calls) != 1:
-                raise ValueError("Only one tool call per cycle is supported")
             messages.append(result["message"])
-            outcome = await controller.execute(calls[0])
-            messages.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": calls[0]["id"],
+            # Sequential execution keeps the intent journal consistent. All calls
+            # were validated together before the first side effect.
+            for call in calls:
+                if snapshot.get("demo_state_id") and demo_state.current_id() != snapshot["demo_state_id"]:
+                    raise ValueError("Demo state changed during action batch")
+                outcome = await controller.execute(call)
+                messages.append({
+                    "role": "tool", "tool_call_id": call["id"],
                     "content": json.dumps(outcome),
-                }
-            )
+                })
             result = await request(tool_choice="none")
+        elif tools:
+            try:
+                parse_response(result["content"], rooms)
+            except ValueError:
+                # Tool-selection replies are unconstrained. If their prose does
+                # not fit the display contract, use the structured summary phase.
+                messages.append({"role": "user", "content":
+                    "No new tools were executed. Return the final JSON summary now, "
+                    "with every room message at most 130 characters and complete sentences. "
+                    "Do not describe new actions as completed."})
+                result = await request(tool_choice="none")
     cycle_id = controller.inventory.get("demo_state_id") if controller else None
     if cycle_id and demo_state.current_id() != cycle_id:
         raise ValueError(
@@ -239,7 +251,8 @@ async def infer(
     recommendation = parse_response(result["content"], rooms)
     generated_at = timestamp()
     record = {
-        "schema_version": 6,
+        "schema_version": 7,
+        "outdoor_context": snapshot.get("outdoor_context", {}),
         "demo_state_id": cycle_id,
         "room_inventory": rooms,
         "generated_at": generated_at,

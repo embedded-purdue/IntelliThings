@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--spotlights-only", action="store_true", help="Move action anchors without rebuilding heatmap or overview bindings")
     parser.add_argument("--proxy", default="http://127.0.0.1:11200")
     args = parser.parse_args()
     load_dotenv(ROOT.parent / ".env")
@@ -43,6 +44,16 @@ def main():
         original = fetch()
         plan = copy.deepcopy(original)
         units = plan["plan"]["units"]
+        for uid, light in config.get("additional_lights", {}).items():
+            if uid in units:
+                continue
+            unit = copy.deepcopy(units[light["template"]])
+            unit.pop("mon", None)
+            unit["info"].update(id=uid, name=light["name"])
+            unit["space"]["parent"] = light["parent"]
+            unit["position"]["data"]["transform"]["t"] = light["position"]
+            unit["placement"]["data"]["transform"]["t"] = light["position"]
+            units[uid] = unit
 
         # Remove only the redundant demo links owned by this mapping configuration.
         for uid in config.get("unmapped_devices", []):
@@ -77,6 +88,7 @@ def main():
             | set(config["devices"])
             | set(config["room_anchors"].values())
             | set(config.get("spotlight_anchors", {}).values())
+            | set(config.get("retired_spotlight_anchors", []))
         )
         for uid in owned:
             mon = units[uid].get("mon", {})
@@ -148,7 +160,33 @@ def main():
                 room.replace("_", " ").title() + " current attention"
             )
 
-        changed = [uid for uid in units if units[uid] != original["plan"]["units"][uid]]
+        if args.spotlights_only:
+            proposed = units
+            plan = copy.deepcopy(original)
+            units = plan["plan"]["units"]
+            # Retire only the old spotlight properties/cards. Preserve heatmap
+            # roles, geometry, and unrelated entity bindings on every object.
+            for uid in config.get("retired_spotlight_anchors", []):
+                mon = units[uid].get("mon", {})
+                props = mon.get("properties", {})
+                for prop in list(props):
+                    if prop.startswith("sensor.intellithings_spotlight_"):
+                        del props[prop]
+                card = mon.get("card", {})
+                items = card.get("data", {}).get("items", [])
+                if any(item.get("prp", "").startswith("sensor.intellithings_spotlight_") for item in items):
+                    kept = [item for item in items if not item.get("prp", "").startswith("sensor.intellithings_spotlight_")]
+                    mon["card"] = {"type": "sensor-card", "data": {"items": kept}} if kept else {"type": "hidden", "data": {}}
+            for room, uid in config["spotlight_anchors"].items():
+                if uid not in units:
+                    units[uid] = copy.deepcopy(proposed[uid])
+                mon = units[uid].setdefault("mon", {})
+                entity = f"sensor.intellithings_spotlight_{room}"
+                mon.setdefault("properties", {})[entity] = True
+                mon["card"] = {"type": "sensor-card", "data": {"items": [{"prp": entity}]}}
+                units[uid]["info"]["name"] = room.replace("_", " ").title() + (" action light" if room != "home" else " activity")
+
+        changed = [uid for uid in units if units[uid] != original["plan"]["units"].get(uid)]
         print(
             f'{len(config["room_anchors"])} overview cards, '
             f'{len(config.get("spotlight_anchors", {}))} conditional indicators; {len(changed)} changed objects'

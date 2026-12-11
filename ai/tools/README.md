@@ -87,6 +87,7 @@ and [MCP Python SDK v1](https://github.com/modelcontextprotocol/python-sdk/tree/
 
 | Tool | Purpose |
 |---|---|
+| `register_demo_observations.py --publish` | Register and expose the 55 read-only v1.4 observations, including outdoor weather |
 | `register_demo_intents.py --publish` | Register HA requested-state helpers and presentation sensors |
 | `map_zircon_demo.py --apply` | Back up and save room/card/heatmap mappings; omit `--apply` to preview |
 | `style_zircon_demo.py` | Install overlay/font assets, guarded renderer patches and the saved demo view |

@@ -104,6 +104,18 @@
     "yy9CObq3FVVa": {
       "room": "master_bedroom",
       "key": "ac_mode"
+    },
+    "dYkHrTiUgYen": {
+      "room": "kitchen",
+      "key": "light_on"
+    },
+    "Lck8WZU743DS": {
+      "room": "living_room",
+      "key": "light_on"
+    },
+    "itLaundryLamp": {
+      "room": "laundry",
+      "key": "light_on"
     }
   },
   "unmapped_devices": [
@@ -128,14 +140,37 @@
   },
   "featured_devices": [],
   "spotlight_anchors": {
-    "master_bedroom": "yy9CObq3FVVa",
-    "second_bedroom": "CQ1Ws1zEdcaw",
-    "kitchen": "nPttLkpSFvJb",
-    "living_room": "0tPq8T28MTvG",
-    "bathroom": "Cso5O2HwXDiY",
-    "garage": "qJBvTvG3Y7Lb",
-    "office": "QVNodYlr7RGs",
-    "laundry": "jM8AuDl4qfje",
+    "master_bedroom": "JMcnCZ1If4q7",
+    "second_bedroom": "ekNU4udHDcIx",
+    "kitchen": "dYkHrTiUgYen",
+    "living_room": "Lck8WZU743DS",
+    "bathroom": "JApFM4HyMDqa",
+    "garage": "ILylL5BAPqAi",
+    "office": "Eh71KFOtDR6r",
+    "laundry": "itLaundryLamp",
     "home": "xPAJq72dPoYZ"
+  },
+  "retired_spotlight_anchors": [
+    "0tPq8T28MTvG",
+    "CQ1Ws1zEdcaw",
+    "Cso5O2HwXDiY",
+    "QVNodYlr7RGs",
+    "jM8AuDl4qfje",
+    "nPttLkpSFvJb",
+    "qJBvTvG3Y7Lb",
+    "xPAJq72dPoYZ",
+    "yy9CObq3FVVa"
+  ],
+  "additional_lights": {
+    "itLaundryLamp": {
+      "template": "Eh71KFOtDR6r",
+      "parent": "xUnJM9gqQT22",
+      "name": "Laundry ceiling light",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    }
   }
 }

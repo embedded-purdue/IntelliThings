@@ -57,6 +57,7 @@ class GenAITests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request.headers["Authorization"], "Bearer purdue-key")
             self.assertEqual(request.url.path, "/api/chat/completions")
             self.assertEqual(body["model"], "gpt-oss:120b")
+            self.assertNotIn("DEMO-MODE INTERPRETATION", body["messages"][0]["content"])
             self.assertEqual(body["response_format"]["type"], "json_schema")
             self.assertNotIn("provider", body)
             self.assertNotIn("reasoning", body)
@@ -242,7 +243,7 @@ class GenAITests(unittest.IsolatedAsyncioTestCase):
         controls = [{'entity_id': 'switch.requested_fan', 'domain': 'switch'}]
         call = {'id': 'demo-1', 'type': 'function', 'function': {
             'name': demo_intents.TOOL,
-            'arguments': json.dumps({'entity_id': 'switch.requested_fan', 'value': 'on'})}}
+            'arguments': json.dumps({'entity_id': 'switch.requested_fan', 'reason': 'Occupied room needs ventilation.', 'value': 'on'})}}
         seen = []
         def handler(request):
             seen.append(request.url.host)
@@ -303,3 +304,46 @@ class GenAITests(unittest.IsolatedAsyncioTestCase):
                                           root, prompt, 'key', 'model', 2, 2048, genai_api_key='test')
                 fallback.assert_not_called()
             self.assertTrue(cancelled)
+
+
+    async def test_multiple_intents_keep_all_results_through_summary_fallback(self):
+        controls = [{'entity_id': 'switch.requested_fan', 'domain': 'switch'},
+                    {'entity_id': 'switch.requested_light', 'domain': 'switch'}]
+        calls = [{'id': f'call-{i}', 'type': 'function', 'function': {
+            'name': demo_intents.TOOL,
+            'arguments': json.dumps({'entity_id': c['entity_id'], 'reason': 'Occupied room needs ventilation.', 'value': 'on'})}}
+            for i, c in enumerate(controls)]
+        seen = []
+        def handler(request):
+            seen.append(request.url.host)
+            if len(seen) == 1:
+                return httpx.Response(200, json=reply(calls=calls))
+            if len(seen) == 2:
+                return httpx.Response(503)
+            body = json.loads(request.content)
+            self.assertEqual(body['tool_choice'], 'none')
+            results = [m for m in body['messages'] if m['role'] == 'tool']
+            self.assertEqual([r['tool_call_id'] for r in results], ['call-0', 'call-1'])
+            self.assertTrue(all(json.loads(r['content'])['status'] == 'intent_recorded' for r in results))
+            return httpx.Response(200, json=reply(SUMMARY))
+        with patch.dict(os.environ, {'DEMO_INTENTS_ENABLED': '1'}), \
+             patch.object(demo_intents, 'discover', AsyncMock(return_value=(controls, [{'type': 'function'}]))), \
+             patch.object(demo_intents, 'execute', AsyncMock(return_value={'status': 'intent_recorded'})) as execute:
+            code, files = await self.run_inference(handler, mcp=session())
+        self.assertEqual(code, 0)
+        self.assertEqual(execute.await_count, 2)
+        self.assertEqual(len(files['inference.json']['actions']), 2)
+
+    async def test_invalid_batch_has_no_partial_side_effects(self):
+        for calls in [[CALL, {**CALL, 'id': 'other'}],
+                      [CALL, {**CALL, 'id': 'other', 'function': {'name': 'forbidden', 'arguments': '{}'}}],
+                      [CALL] * 9]:
+            with self.subTest(calls=calls):
+                s = session()
+                def handler(request):
+                    return httpx.Response(200, json=reply(calls=calls) if
+                        request.url.host == 'genai.rcac.purdue.edu' else reply(SUMMARY))
+                code, files = await self.run_inference(handler, mcp=s)
+                self.assertEqual(code, 0)
+                s.call_tool.assert_not_awaited()
+                self.assertEqual(files['inference.json']['provider'], 'openrouter')

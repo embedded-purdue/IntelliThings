@@ -38,7 +38,7 @@ def decode(meta, state):
     values = state["v"]
     if len(entities) != len(values):
         raise ValueError("Demo metadata/value count mismatch")
-    rooms = {room: {} for room in ROOMS}
+    rooms = {room: {} for room in [*ROOMS, "outside"]}
     for entity, value in zip(entities, values):
         key = entity["key"]
         room, field = key.split(".", 1)
@@ -50,6 +50,15 @@ def decode(meta, state):
             value = entity["options"][int(value)]
         rooms[room][field] = value
     return rooms
+
+
+async def refresh_metadata(device, board, meta, state):
+    """Reload a demo schema changed by firmware without restarting the watcher."""
+    if len(meta["entities"]) == len(state["v"]):
+        return meta
+    response = await device.get(board + "/api/meta")
+    response.raise_for_status()
+    return response.json()
 
 
 async def service_active():
@@ -99,11 +108,6 @@ async def run():
                 state = response.json()
                 if not state.get("publish") or not state.get("mqtt"):
                     raise ValueError("Demo publishing is unavailable")
-                failures = 0
-                write_json(
-                    demo_state.state_dir() / "demo_watch_health.json",
-                    {"seen_at": timestamp()},
-                )
                 if state.get("state") == "rolling":
                     write_json(
                         demo_state.state_dir() / "demo_cycle.json", {"state_id": None}
@@ -112,7 +116,7 @@ async def run():
                     for room in ROOMS:
                         await publish(
                             f"intellithings/ai/spotlights/{room}",
-                            {"text": "No active alert"},
+                            {"text": "No active alert", "actions": []},
                         )
                     await publish(
                         "intellithings/ai/demo_cycle_status",
@@ -120,7 +124,14 @@ async def run():
                     )
                     await asyncio.sleep(1)
                     continue
+                refreshed = await refresh_metadata(device, board, meta, state)
+                if refreshed is not meta:
+                    meta = refreshed
+                    # Take a fresh state with the refreshed schema.
+                    continue
                 rooms = decode(meta, state)
+                failures = 0
+                write_json(demo_state.state_dir() / "demo_watch_health.json", {"seen_at": timestamp()})
                 identity = hashlib.sha256(
                     json.dumps(
                         {"seq": state["seq"], "v": state["v"]}, sort_keys=True
@@ -135,6 +146,13 @@ async def run():
                             "observed_at": timestamp(),
                             "scenario": state.get("scenario"),
                             "rooms": rooms,
+                            "outdoor_context": {
+                                "source": "demo_master", "simulated": True,
+                                "observations": {e["key"].split(".", 1)[1]: {
+                                    "value": rooms["outside"][e["key"].split(".", 1)[1]],
+                                    "unit": e.get("unit", "")}
+                                    for e in meta["entities"] if e["key"].startswith("outside.")},
+                            },
                         },
                     )
                     previous = identity
@@ -142,18 +160,13 @@ async def run():
                     for room in ROOMS:
                         await publish(
                             f"intellithings/ai/intents/{room}",
-                            {"text": "No AI request recorded", "state_id": identity},
+                            {"text": "No AI action recorded", "state_id": identity},
                         )
                 intent = demo_state.read("demo_intent.json")
                 for room in ROOMS:
                     await publish(
                         f"intellithings/ai/spotlights/{room}",
-                        {
-                            "text": demo_state.spotlight(
-                                room, rooms[room], identity, intent
-                            ),
-                            "state_id": identity,
-                        },
+                        demo_state.spotlight_payload(room, rooms[room], identity, intent),
                     )
                 pending = events.data["pending"]
                 ready = events.ready()
@@ -177,9 +190,9 @@ async def run():
                     status = "AI assessing current demo state…"
                 elif record.get("demo_state_id") == identity:
                     status = (
-                        "AI assessed · requested change shown"
+                        "AI assessed · actions shown"
                         if intent.get("state_id") == identity
-                        else "AI assessed · no change requested"
+                        else "AI assessed · no changes needed"
                     )
                 else:
                     status = "Assessment unavailable · awaiting next run"
@@ -204,7 +217,7 @@ async def run():
                         for room in ROOMS:
                             await publish(
                                 f"intellithings/ai/spotlights/{room}",
-                                {"text": "No active alert"},
+                                {"text": "No active alert", "actions": []},
                             )
                     except Exception:
                         pass

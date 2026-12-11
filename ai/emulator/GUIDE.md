@@ -288,7 +288,7 @@ All of this is kept in RAM, so a reboot clears it:
 
   A longer publish interval stretches the `10m` tier over more time.
 
-Room messages from the pipeline are at most 60 characters. The board accepts up to 400
+Room messages from the pipeline are at most 130 characters. The board accepts up to 400
 characters of text in a 512-byte payload.
 
 ## HTTP API

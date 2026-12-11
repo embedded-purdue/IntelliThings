@@ -13,6 +13,30 @@ from agent import demo_state
 
 
 async def run_cycle(args):
+    """Demo work has 12s, leaving the event debounce and final status cleanup room."""
+    if os.getenv("DEMO_STATE_WATCH_ENABLED") != "1" or args.collect_only:
+        return await _run_cycle(args)
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    code = 1
+    try:
+        async with asyncio.timeout(12):
+            code = await _run_cycle(args, deadline=started + 12)
+    except TimeoutError:
+        for stage in ("inference", "mqtt", "dashboard"):
+            write_json(args.output_dir / f"{stage}_status.json", {
+                "attempted_at": timestamp(), "ok": False, "reason": "demo_cycle_budget_exceeded",
+            })
+        print("Demo cycle exceeded its 12-second work budget", file=sys.stderr)
+    finally:
+        write_json(args.output_dir / "cycle_status.json", {
+            "finished_at": timestamp(), "ok": code == 0,
+            "elapsed_seconds": round(loop.time() - started, 3), "work_budget_seconds": 12,
+        })
+    return code
+
+
+async def _run_cycle(args, deadline=None):
     demo_id = (
         demo_state.current_id()
         if os.getenv("DEMO_STATE_WATCH_ENABLED") == "1"
@@ -20,7 +44,7 @@ async def run_cycle(args):
     )
     token = os.getenv("HA_LONG_LIVED_TOKEN", "").strip()
     base = os.getenv("HA_BASE_URL", "http://127.0.0.1:8123").rstrip("/")
-    collection = collect_snapshot(args.url, token, args.timeout, args.output_dir)
+    collection = collect_snapshot(args.url, token, min(args.timeout, 3) if deadline else args.timeout, args.output_dir)
     if args.collect_only:
         snapshot = await collection
     else:
@@ -45,13 +69,16 @@ async def run_cycle(args):
         return 1 if snapshot is None else 0
     if os.getenv("DEMO_STATE_WATCH_ENABLED") == "1":
         snapshot["demo_state_id"] = demo_id
+        current = demo_state.read("demo_cycle.json")
+        if demo_id and current.get("state_id") == demo_id:
+            snapshot["outdoor_context"] = current.get("outdoor_context", {})
     return await run_inference(
         snapshot,
         args.output_dir,
         args.prompt_file,
         os.getenv("OPENROUTER_API_KEY", "").strip(),
         os.getenv("OPENROUTER_MODEL", "").strip(),
-        args.llm_timeout,
+        min(args.llm_timeout, max(.1, deadline - asyncio.get_running_loop().time() - 1.5)) if deadline else args.llm_timeout,
         args.max_tokens,
         mcp_url=args.url,
         ha_token=token,

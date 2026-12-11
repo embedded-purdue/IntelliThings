@@ -30,7 +30,7 @@
 .intellithings-overlay .demo-summary { color:var(--secondary); font-size:12px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .intellithings-overlay .demo-status { font-size:12px; }
 .intellithings-overlay .demo-freshness { font-size:11px; color:var(--secondary); }
-.intellithings-overlay:has([data-alert=attention]) .demo-request { color:#e8b86d; }
+.intellithings-overlay .demo-compact[data-priority=attention] .demo-request { color:#e8b86d; }
 /* Native expanded inspectors retain their own structure and controls. */
 .intellithings-overlay[data-demo-docked] > :not(.demo-compact):not(.css-lq8mad) {
   max-width:calc(100vw - 36px); font-family:'Space Grotesk',sans-serif;
@@ -53,7 +53,28 @@
 .intellithings-overlay [data-priority=request] .demo-state-icon { color:#60a5fa; }
 .intellithings-overlay [data-priority=attention] .demo-state-icon { color:#e8b86d; }
 .intellithings-overlay .demo-callout-lines [data-alert=request] path { stroke:#60a5fa; stroke-width:1.8; opacity:.9; }
-.intellithings-overlay.demo-orbit-control { position:fixed; top:16px; left:50%; transform:translateX(-50%); z-index:20000000; }
-.intellithings-overlay.demo-orbit-control button { font:inherit; font-size:11px; color:var(--secondary); background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:4px 8px; cursor:pointer; }
-.intellithings-overlay.demo-orbit-control button:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
-@media(max-width:600px) { .intellithings-overlay.demo-orbit-control { top:56px; } }
+
+/* Measurements and the whole-home assessment live on HA; Zircon shows actions. */
+.demo-overview-hidden { display:none !important; }
+.intellithings-overlay .demo-brand { position:absolute; left:18px; top:56px;
+  display:flex; flex-direction:column; gap:8px; padding:12px 16px;
+  background:var(--surface); border:1px solid var(--border); border-radius:6px; }
+.intellithings-overlay .demo-brand img { display:block; width:192px; height:auto; }
+.intellithings-overlay .demo-action-room { font-size:11px; color:var(--secondary); }
+.intellithings-overlay .demo-request { line-height:1.6; }
+@media(max-width:600px) {
+  .intellithings-overlay .demo-brand { top:88px; padding:8px 12px; }
+  .intellithings-overlay .demo-brand img { width:152px; }
+}
+
+.intellithings-overlay .demo-action-line { display:flex; align-items:flex-start; gap:8px; }
+.intellithings-overlay .demo-action-icon { width:22px; height:22px; flex:0 0 22px; filter:invert(1); opacity:.85; }
+
+/* Independent docks prevent projection/translation feedback in native Html labels. */
+.intellithings-overlay .demo-card-dock { position:absolute; left:0; top:0; width:var(--demo-dock-width,240px); pointer-events:auto; will-change:transform; }
+.intellithings-overlay .demo-card-dock[hidden] { display:none; }
+.intellithings-overlay .demo-card-exit { pointer-events:none; }
+
+
+.intellithings-overlay .demo-action-copy { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.intellithings-overlay .demo-action-reason { font-size:11px; color:var(--secondary); line-height:1.45; overflow-wrap:anywhere; }

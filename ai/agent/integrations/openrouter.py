@@ -21,13 +21,13 @@ async def complete(api_key, model, messages, timeout, max_tokens, response_schem
                     "messages": messages,
                     "stream": False,
                     "max_tokens": max_tokens,
-                    "reasoning": {"effort": "low"},
+                    "reasoning": ({"enabled": False} if model.startswith("deepseek/") else {"effort": "low"}),
                     **({"tools": tools, "tool_choice": tool_choice} if tools else {}),
                     **({"response_format": {
                         "type": "json_schema",
                         "json_schema": {"name": "home_recommendation", "strict": True,
                                         "schema": response_schema},
-                    }, "provider": {"require_parameters": True}} if response_schema else {}),
+                    }, "provider": {"require_parameters": True}} if response_schema and (not tools or tool_choice == "none") else {}),
                 },
             )
             if response.is_error:

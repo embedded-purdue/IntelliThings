@@ -20,12 +20,19 @@ CONTROLS = [
 ]
 
 class IntentTests(unittest.TestCase):
+    def test_reason_is_required_bounded_and_plain_single_line(self):
+        for reason in [None, '', '   ', 'x'*131, 'line\nbreak', 123]:
+            with self.subTest(reason=reason), self.assertRaises(ValueError):
+                service_call({'entity_id':'switch.requested_fan', 'value':'on', 'reason':reason}, CONTROLS)
+        with self.assertRaises(ValueError):
+            service_call({'entity_id':'switch.requested_fan', 'value':'on'}, CONTROLS)
+
     def test_typed_calls(self):
         for entity, value, service in [('switch.requested_fan', 'on', 'turn_on'),
                 ('switch.requested_fan', 'off', 'turn_off'),
                 ('select.requested_ac', 'cool', 'select_option'),
                 ('number.requested_temp', '22.5', 'set_value')]:
-            target, method, data = service_call({'entity_id': entity, 'value': value}, CONTROLS)
+            target, method, data = service_call({'entity_id': entity, 'reason': 'Occupied room needs ventilation.', 'value': value}, CONTROLS)
             self.assertEqual(method, service)
             self.assertEqual(data['entity_id'], entity)
 
@@ -36,9 +43,9 @@ class IntentTests(unittest.TestCase):
                  ('number.requested_temp', 'inf')]
         for entity, value in cases:
             with self.subTest(entity=entity, value=value), self.assertRaises(ValueError):
-                service_call({'entity_id': entity, 'value': value}, CONTROLS)
+                service_call({'entity_id': entity, 'reason': 'Occupied room needs ventilation.', 'value': value}, CONTROLS)
         with self.assertRaises(ValueError):
-            service_call({'entity_id': 'switch.requested_fan', 'value': 'on', 'area': 'all'}, CONTROLS)
+            service_call({'entity_id': 'switch.requested_fan', 'reason': 'Occupied room needs ventilation.', 'value': 'on', 'area': 'all'}, CONTROLS)
 
 
 class IntentControllerTests(unittest.IsolatedAsyncioTestCase):
@@ -78,7 +85,7 @@ class IntentControllerTests(unittest.IsolatedAsyncioTestCase):
             session.list_tools.assert_not_called()
             self.assertEqual(controller.inventory['visible_actuators'], [])
             call = {'id': 'intent-1', 'function': {'name': demo_intents.TOOL, 'arguments': json.dumps({
-                'entity_id': 'switch.requested_fan', 'value': 'on'})}}
+                'entity_id': 'switch.requested_fan', 'reason': 'Occupied room needs ventilation.', 'value': 'on'})}}
             result = await controller.execute(call)
             self.assertFalse(result['actual_device_changed'])
             self.assertEqual(controller.actions[0]['status'], 'intent_recorded')
@@ -86,3 +93,53 @@ class IntentControllerTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 await controller.execute(call)
             execute.assert_awaited_once()
+
+
+class NoChangeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_matching_observations_skip_without_contacting_ha(self):
+        cases = [('switch', False, 'off'), ('switch', True, 'on'),
+                 ('select', 'cool', 'cool'), ('number', 22, '22.0')]
+        for domain, observed, target in cases:
+            with self.subTest(domain=domain, observed=observed):
+                control={'entity_id':domain+'.target','domain':domain,'room':'kitchen',
+                         'key':'setting','demo_state_id':'one','options':['off','cool'],'min':16,'max':30}
+                snapshot={'state_id':'one','rooms':{'kitchen':{'setting':observed}}}
+                with patch.object(demo_intents.demo_state,'current_id',return_value='one'), \
+                     patch.object(demo_intents.demo_state,'read',return_value=snapshot), \
+                     patch.object(demo_intents,'client') as client, \
+                     patch.object(demo_intents.demo_state,'record_intent') as record:
+                    result=await demo_intents.execute({'entity_id':control['entity_id'],'reason': 'Occupied room needs ventilation.', 'value':target},[control])
+                self.assertEqual(result['status'],'skipped_no_change')
+                client.assert_not_called();record.assert_not_called()
+
+    async def test_existing_snapshot_action_is_not_repeated_or_reversed(self):
+        control={'entity_id':'switch.target','domain':'switch','room':'kitchen','key':'fan_on','demo_state_id':'one'}
+        snapshot={'state_id':'one','rooms':{'kitchen':{'fan_on':False}}}
+        previous={'state_id':'one','requests':[{'entity_id':'switch.target','requested_value':'on'}]}
+        with patch.object(demo_intents.demo_state,'current_id',return_value='one'), \
+             patch.object(demo_intents.demo_state,'read',side_effect=lambda name:snapshot if name=='demo_cycle.json' else previous), \
+             patch.object(demo_intents,'client') as client:
+            result=await demo_intents.execute({'entity_id':'switch.target','reason': 'Occupied room needs ventilation.', 'value':'on'},[control])
+        self.assertEqual(result['status'],'skipped_duplicate')
+        client.assert_not_called()
+
+    async def test_matching_historical_helper_does_not_block_a_real_new_change(self):
+        from types import SimpleNamespace
+        control={'entity_id':'switch.target','domain':'switch','room':'kitchen','key':'fan_on',
+                 'demo_state_id':'new','requested_state':'on','label':'Kitchen Fan'}
+        snapshot={'state_id':'new','rooms':{'kitchen':{'fan_on':False}}}
+        previous={'state_id':'old','requests':[{'entity_id':'switch.target','requested_value':'on'}]}
+        response=SimpleNamespace(raise_for_status=lambda:None,json=lambda:{'state':'on'})
+        ha=AsyncMock();ha.post.return_value=response;ha.get.return_value=response
+        context=AsyncMock();context.__aenter__.return_value=ha
+        with patch.object(demo_intents.demo_state,'current_id',return_value='new'), \
+             patch.object(demo_intents.demo_state,'read',side_effect=lambda name:snapshot if name=='demo_cycle.json' else previous), \
+             patch.object(demo_intents.demo_state,'record_intent') as record, \
+             patch.object(demo_intents,'client',return_value=context):
+            result=await demo_intents.execute({'entity_id':'switch.target','reason': 'Occupied room needs ventilation.', 'value':'on'},[control])
+        self.assertEqual(result['status'],'intent_recorded')
+        self.assertIn('off → on',record.call_args.args[0]['text'])
+        self.assertEqual(record.call_args.args[0]['reason'], 'Occupied room needs ventilation.')
+        self.assertEqual(result['reason'], 'Occupied room needs ventilation.')
+        self.assertNotIn('reason', ha.post.call_args_list[0].kwargs['json'])
+        self.assertEqual(ha.post.call_args_list[0].args[0],'/api/services/switch/turn_on')

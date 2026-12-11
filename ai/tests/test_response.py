@@ -51,7 +51,7 @@ class ResponseTests(unittest.IsolatedAsyncioTestCase):
         missing_room = fixture()
         del missing_room['room_summaries']['bedroom']
         invalid = [missing_rooms]
-        for text in ['', '   ', 'x' * 61, None, 42]:
+        for text in ['', '   ', 'x' * 131, None, 42]:
             value = fixture()
             value['room_summaries']['kitchen'] = text
             invalid.append(value)
@@ -64,6 +64,19 @@ class ResponseTests(unittest.IsolatedAsyncioTestCase):
         for value in invalid:
             with self.assertRaises(ValidationError):
                 parse_response(json.dumps(value))
+
+    def test_descriptive_room_summary_fits_schema_and_device_payload(self):
+        from agent.integrations.mqtt import display_payload
+        value = fixture()
+        text = ('Warm and stuffy while occupied. Requested the fan on; '
+                'humidity looks comfortable. The demo still reports the fan off.')
+        value['room_summaries']['bedroom'] = text
+        result = parse_response(json.dumps(value), ROOM_SUMMARIES)
+        payload, truncated = display_payload(result.room_summaries['bedroom'], '2026-12-11T00:00:00Z')
+        self.assertFalse(truncated)
+        self.assertEqual(json.loads(payload)['text'], text)
+        value['room_summaries']['bedroom'] = 'x' * 130
+        self.assertEqual(len(parse_response(json.dumps(value)).room_summaries['bedroom']), 130)
 
     async def test_bad_json_preserves_previous_inference(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -94,3 +107,22 @@ class ResponseTests(unittest.IsolatedAsyncioTestCase):
                           real_client(transport=httpx.MockTransport(handler), **kwargs)):
             await openrouter.complete("key", "model", [], 1, 2048,
                                       response_schema=Recommendation.model_json_schema())
+
+    async def test_openrouter_tool_selection_is_not_forced_into_summary_json(self):
+        real_client = httpx.AsyncClient
+        seen = []
+        call = {'id':'call-1','type':'function','function':{'name':'set_target','arguments':'{"value":"on"}'}}
+        def handler(request):
+            body = json.loads(request.content)
+            seen.append(body)
+            if body['tool_choice'] == 'auto':
+                self.assertNotIn('response_format', body)
+                return httpx.Response(200, json={'choices':[{'finish_reason':'tool_calls','message':{'role':'assistant','content':None,'tool_calls':[call]}}]})
+            self.assertIn('response_format',body)
+            return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':json.dumps(fixture())}}]})
+        tools = [{'type':'function','function':{'name':'set_target','parameters':{'type':'object'}}}]
+        with patch.object(openrouter.httpx,'AsyncClient',side_effect=lambda **kwargs:real_client(transport=httpx.MockTransport(handler),**kwargs)):
+            result = await openrouter.complete('key','deepseek/deepseek-v4.1-flash-1017',[],1,2048,response_schema=Recommendation.model_json_schema(),tools=tools)
+            self.assertEqual(result['tool_calls'],[call])
+            final = await openrouter.complete('key','deepseek/deepseek-v4.1-flash-1017',[],1,2048,response_schema=Recommendation.model_json_schema(),tools=tools,tool_choice='none')
+            self.assertEqual(parse_response(final['content']).summary,fixture()['summary'])

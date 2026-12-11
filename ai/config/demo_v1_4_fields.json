@@ -1,0 +1,927 @@
+{
+  "version": "1.4.0",
+  "fields": [
+    {
+      "key": "home.back_door_locked",
+      "label": "Back door",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "unlocked",
+        "locked"
+      ],
+      "device_class": "lock",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "home.security_alarm",
+      "label": "Alarm",
+      "type": "enum",
+      "unit": "",
+      "options": [
+        "disarmed",
+        "armed_home",
+        "armed_away",
+        "triggered"
+      ]
+    },
+    {
+      "key": "home.water_main_open",
+      "label": "Water main",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "closed",
+        "open"
+      ],
+      "device_class": "opening",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "key": "home.power_outage",
+      "label": "Power",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "on",
+        "OUTAGE"
+      ],
+      "device_class": "problem",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "home.occupants",
+      "label": "People home",
+      "type": "number",
+      "unit": "",
+      "range": [
+        0,
+        40
+      ],
+      "normal_range": [
+        0,
+        6
+      ]
+    },
+    {
+      "key": "home.power_usage_w",
+      "label": "Power use",
+      "type": "number",
+      "unit": "W",
+      "device_class": "power",
+      "range": [
+        0,
+        20000
+      ],
+      "normal_range": [
+        100,
+        3000
+      ]
+    },
+    {
+      "key": "outside.weather_condition",
+      "label": "Weather",
+      "type": "enum",
+      "unit": "",
+      "options": [
+        "clear",
+        "cloudy",
+        "rain",
+        "thunderstorm",
+        "snow",
+        "hail",
+        "fog",
+        "windy"
+      ]
+    },
+    {
+      "key": "outside.weather_alert",
+      "label": "Alert",
+      "type": "enum",
+      "unit": "",
+      "options": [
+        "none",
+        "heat_advisory",
+        "winter_storm",
+        "severe_thunderstorm",
+        "tornado_warning",
+        "flood_warning",
+        "high_wind",
+        "air_quality_alert"
+      ]
+    },
+    {
+      "key": "outside.temperature_c",
+      "label": "Temperature",
+      "type": "number",
+      "unit": "\u00b0C",
+      "device_class": "temperature",
+      "range": [
+        -35.0,
+        50.0
+      ],
+      "normal_range": [
+        5.0,
+        30.0
+      ]
+    },
+    {
+      "key": "outside.humidity_pct",
+      "label": "Humidity",
+      "type": "number",
+      "unit": "%",
+      "device_class": "humidity",
+      "range": [
+        5,
+        100
+      ],
+      "normal_range": [
+        30,
+        85
+      ]
+    },
+    {
+      "key": "outside.wind_speed_kmh",
+      "label": "Wind",
+      "type": "number",
+      "unit": "km/h",
+      "device_class": "wind_speed",
+      "range": [
+        0,
+        200
+      ],
+      "normal_range": [
+        0,
+        30
+      ]
+    },
+    {
+      "key": "outside.wind_gust_kmh",
+      "label": "Gusts",
+      "type": "number",
+      "unit": "km/h",
+      "device_class": "wind_speed",
+      "range": [
+        0,
+        300
+      ],
+      "normal_range": [
+        0,
+        50
+      ]
+    },
+    {
+      "key": "outside.rain_rate_mmh",
+      "label": "Rain",
+      "type": "number",
+      "unit": "mm/h",
+      "device_class": "precipitation_intensity",
+      "range": [
+        0.0,
+        150.0
+      ],
+      "normal_range": [
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "key": "outside.pressure_hpa",
+      "label": "Pressure",
+      "type": "number",
+      "unit": "hPa",
+      "device_class": "atmospheric_pressure",
+      "range": [
+        940,
+        1050
+      ],
+      "normal_range": [
+        1003,
+        1028
+      ]
+    },
+    {
+      "key": "outside.uv_index",
+      "label": "UV index",
+      "type": "number",
+      "unit": "",
+      "range": [
+        0,
+        13
+      ],
+      "normal_range": [
+        0,
+        7
+      ]
+    },
+    {
+      "key": "outside.aqi",
+      "label": "Air quality",
+      "type": "number",
+      "unit": "AQI",
+      "device_class": "aqi",
+      "range": [
+        0,
+        500
+      ],
+      "normal_range": [
+        0,
+        60
+      ]
+    },
+    {
+      "key": "outside.pm2_5_ugm3",
+      "label": "PM2.5",
+      "type": "number",
+      "unit": "\u00b5g/m\u00b3",
+      "device_class": "pm25",
+      "range": [
+        0,
+        500
+      ],
+      "normal_range": [
+        2,
+        15
+      ]
+    },
+    {
+      "key": "outside.yard_motion",
+      "label": "Yard motion",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "none",
+        "detected"
+      ],
+      "device_class": "motion",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "outside.gate_open",
+      "label": "Gate",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "closed",
+        "open"
+      ],
+      "device_class": "opening",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "outside.sprinkler_on",
+      "label": "Sprinkler",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "off",
+        "on"
+      ],
+      "device_class": "running",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "outside.patio_light_on",
+      "label": "Patio light",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "off",
+        "on"
+      ],
+      "device_class": "light",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "master_bedroom.space_heater_on",
+      "label": "Space heater",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "off",
+        "on"
+      ],
+      "device_class": "running",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "master_bedroom.co_ppm",
+      "label": "CO",
+      "type": "number",
+      "unit": "ppm",
+      "device_class": "carbon_monoxide",
+      "range": [
+        0,
+        500
+      ],
+      "normal_range": [
+        0,
+        9
+      ]
+    },
+    {
+      "key": "master_bedroom.noise_db",
+      "label": "Noise",
+      "type": "number",
+      "unit": "dB",
+      "device_class": "sound_pressure",
+      "range": [
+        20,
+        130
+      ],
+      "normal_range": [
+        25,
+        60
+      ]
+    },
+    {
+      "key": "master_bedroom.smoke_detected",
+      "label": "Smoke",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "clear",
+        "SMOKE"
+      ],
+      "device_class": "smoke",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "second_bedroom.co_ppm",
+      "label": "CO",
+      "type": "number",
+      "unit": "ppm",
+      "device_class": "carbon_monoxide",
+      "range": [
+        0,
+        500
+      ],
+      "normal_range": [
+        0,
+        9
+      ]
+    },
+    {
+      "key": "second_bedroom.noise_db",
+      "label": "Noise",
+      "type": "number",
+      "unit": "dB",
+      "device_class": "sound_pressure",
+      "range": [
+        20,
+        130
+      ],
+      "normal_range": [
+        25,
+        60
+      ]
+    },
+    {
+      "key": "second_bedroom.smoke_detected",
+      "label": "Smoke",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "clear",
+        "SMOKE"
+      ],
+      "device_class": "smoke",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "kitchen.stove_on",
+      "label": "Stove",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "off",
+        "on"
+      ],
+      "device_class": "running",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "kitchen.fridge_door_open",
+      "label": "Fridge door",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "closed",
+        "open"
+      ],
+      "device_class": "door",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "kitchen.water_leak",
+      "label": "Leak",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "dry",
+        "LEAK"
+      ],
+      "device_class": "moisture",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "kitchen.co_ppm",
+      "label": "CO",
+      "type": "number",
+      "unit": "ppm",
+      "device_class": "carbon_monoxide",
+      "range": [
+        0,
+        500
+      ],
+      "normal_range": [
+        0,
+        9
+      ]
+    },
+    {
+      "key": "kitchen.noise_db",
+      "label": "Noise",
+      "type": "number",
+      "unit": "dB",
+      "device_class": "sound_pressure",
+      "range": [
+        20,
+        130
+      ],
+      "normal_range": [
+        25,
+        60
+      ]
+    },
+    {
+      "key": "kitchen.smoke_detected",
+      "label": "Smoke",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "clear",
+        "SMOKE"
+      ],
+      "device_class": "smoke",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "living_room.fireplace_on",
+      "label": "Fireplace",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "off",
+        "on"
+      ],
+      "device_class": "running",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "living_room.co_ppm",
+      "label": "CO",
+      "type": "number",
+      "unit": "ppm",
+      "device_class": "carbon_monoxide",
+      "range": [
+        0,
+        500
+      ],
+      "normal_range": [
+        0,
+        9
+      ]
+    },
+    {
+      "key": "living_room.noise_db",
+      "label": "Noise",
+      "type": "number",
+      "unit": "dB",
+      "device_class": "sound_pressure",
+      "range": [
+        20,
+        130
+      ],
+      "normal_range": [
+        25,
+        60
+      ]
+    },
+    {
+      "key": "living_room.smoke_detected",
+      "label": "Smoke",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "clear",
+        "SMOKE"
+      ],
+      "device_class": "smoke",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "bathroom.window_open",
+      "label": "Window",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "closed",
+        "open"
+      ],
+      "device_class": "window",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.05,
+        0.0
+      ]
+    },
+    {
+      "key": "bathroom.water_leak",
+      "label": "Leak",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "dry",
+        "LEAK"
+      ],
+      "device_class": "moisture",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "bathroom.co_ppm",
+      "label": "CO",
+      "type": "number",
+      "unit": "ppm",
+      "device_class": "carbon_monoxide",
+      "range": [
+        0,
+        500
+      ],
+      "normal_range": [
+        0,
+        9
+      ]
+    },
+    {
+      "key": "bathroom.noise_db",
+      "label": "Noise",
+      "type": "number",
+      "unit": "dB",
+      "device_class": "sound_pressure",
+      "range": [
+        20,
+        130
+      ],
+      "normal_range": [
+        25,
+        60
+      ]
+    },
+    {
+      "key": "bathroom.smoke_detected",
+      "label": "Smoke",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "clear",
+        "SMOKE"
+      ],
+      "device_class": "smoke",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "garage.water_leak",
+      "label": "Leak",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "dry",
+        "LEAK"
+      ],
+      "device_class": "moisture",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "garage.co_ppm",
+      "label": "CO",
+      "type": "number",
+      "unit": "ppm",
+      "device_class": "carbon_monoxide",
+      "range": [
+        0,
+        500
+      ],
+      "normal_range": [
+        0,
+        9
+      ]
+    },
+    {
+      "key": "garage.noise_db",
+      "label": "Noise",
+      "type": "number",
+      "unit": "dB",
+      "device_class": "sound_pressure",
+      "range": [
+        20,
+        130
+      ],
+      "normal_range": [
+        25,
+        60
+      ]
+    },
+    {
+      "key": "garage.smoke_detected",
+      "label": "Smoke",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "clear",
+        "SMOKE"
+      ],
+      "device_class": "smoke",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "office.window_open",
+      "label": "Window",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "closed",
+        "open"
+      ],
+      "device_class": "window",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.1,
+        0.0
+      ]
+    },
+    {
+      "key": "office.co_ppm",
+      "label": "CO",
+      "type": "number",
+      "unit": "ppm",
+      "device_class": "carbon_monoxide",
+      "range": [
+        0,
+        500
+      ],
+      "normal_range": [
+        0,
+        9
+      ]
+    },
+    {
+      "key": "office.noise_db",
+      "label": "Noise",
+      "type": "number",
+      "unit": "dB",
+      "device_class": "sound_pressure",
+      "range": [
+        20,
+        130
+      ],
+      "normal_range": [
+        25,
+        60
+      ]
+    },
+    {
+      "key": "office.smoke_detected",
+      "label": "Smoke",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "clear",
+        "SMOKE"
+      ],
+      "device_class": "smoke",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "laundry.water_leak",
+      "label": "Leak",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "dry",
+        "LEAK"
+      ],
+      "device_class": "moisture",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "key": "laundry.co_ppm",
+      "label": "CO",
+      "type": "number",
+      "unit": "ppm",
+      "device_class": "carbon_monoxide",
+      "range": [
+        0,
+        500
+      ],
+      "normal_range": [
+        0,
+        9
+      ]
+    },
+    {
+      "key": "laundry.noise_db",
+      "label": "Noise",
+      "type": "number",
+      "unit": "dB",
+      "device_class": "sound_pressure",
+      "range": [
+        20,
+        130
+      ],
+      "normal_range": [
+        25,
+        60
+      ]
+    },
+    {
+      "key": "laundry.smoke_detected",
+      "label": "Smoke",
+      "type": "bool",
+      "unit": "",
+      "options": [
+        "clear",
+        "SMOKE"
+      ],
+      "device_class": "smoke",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "normal_range": [
+        0.5,
+        0.0
+      ]
+    }
+  ]
+}

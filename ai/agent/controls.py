@@ -10,6 +10,7 @@ from agent.storage import timestamp, write_json
 from agent import demo_intents
 
 TURN_ON = "intent__HassTurnOn"
+MAX_ACTIONS = 8
 CONFIG = Path(__file__).resolve().parents[1] / "config/allowed_actuators.json"
 
 
@@ -153,9 +154,8 @@ class Controller:
             function.get("name") == demo_intents.TOOL
             and self.inventory.get("mode") == "intent_only"
         ):
-            if self.actions:
-                raise ValueError("Only one requested change is allowed per cycle")
             demo_intents.service_call(args, self.inventory["requested_state_controls"])
+            self.check_target(args)
             return args
         if function.get("name") != TURN_ON or not self.tools:
             raise ValueError("Tool is not permitted")
@@ -168,9 +168,31 @@ class Controller:
         ]
         if len(matches) != 1:
             raise ValueError("Actuator is not configured and visible in MCP context")
-        if self.actions:
-            raise ValueError("Only one actuator call is allowed per cycle")
+        self.check_target(args)
         return args
+
+    @staticmethod
+    def target(args):
+        return args.get("entity_id") or (args["name"], tuple(args["domain"]))
+
+    def check_target(self, args):
+        if len(self.actions) >= MAX_ACTIONS:
+            raise ValueError("Action budget exhausted")
+        if any(self.target(a["arguments"]) == self.target(args) for a in self.actions):
+            raise ValueError("Duplicate actuator target in this cycle")
+
+    def validate_batch(self, calls):
+        """Reject invalid or conflicting batches before any side effects."""
+        if not isinstance(calls, list) or not 1 <= len(calls) <= MAX_ACTIONS:
+            raise ValueError("Expected one to eight tool calls")
+        targets, ids = set(), set()
+        for call in calls:
+            args = self.validate(call)
+            target = self.target(args)
+            if target in targets or call["id"] in ids:
+                raise ValueError("Duplicate tool ID or actuator target")
+            targets.add(target)
+            ids.add(call["id"])
 
     async def execute(self, call):
         args = self.validate(call)

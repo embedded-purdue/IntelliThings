@@ -3,6 +3,8 @@
 from pathlib import Path
 import subprocess
 import json
+import re
+import hashlib
 import httpx
 from zircon_heatmap_style import install_heatmap_opacity
 
@@ -18,13 +20,17 @@ for page in ("viewer", "designer"):
     if not saved.exists():
         saved.write_text(original)
     original = install_heatmap_opacity(page, original, backup)
-    marker = '<link rel="stylesheet" href="demo-cards.css" data-intellithings-demo="1">'
-    script = '<script defer src="demo-cards.js" data-intellithings-demo="1"></script>'
+    # Replace old tags with content-versioned URLs so refresh loads new assets.
+    original = re.sub(r'<(?:script|link)\b[^>]*data-intellithings-(?:demo|orbit)="1"[^>]*>(?:</script>)?', '', original)
+    versions = {asset: hashlib.sha256((AI / 'deployment/zircon' / asset).read_bytes()).hexdigest()[:12]
+                for asset in ('demo-cards.css', 'demo-cards.js', 'demo-orbit.js')}
+    marker = f'<link rel="stylesheet" href="demo-cards.css?v={versions["demo-cards.css"]}" data-intellithings-demo="1">'
+    script = f'<script defer src="demo-cards.js?v={versions["demo-cards.js"]}" data-intellithings-demo="1"></script>'
     if script not in original:
         original = original.replace("</head>", script + "</head>")
     if page == "viewer":
         orbit = (
-            '<script defer src="demo-orbit.js" data-intellithings-orbit="1"></script>'
+            f'<script defer src="demo-orbit.js?v={versions["demo-orbit.js"]}" data-intellithings-orbit="1"></script>'
         )
         if orbit not in original:
             original = original.replace("</head>", orbit + "</head>")
@@ -50,6 +56,10 @@ for page in ("viewer", "designer"):
         text=True,
         check=True,
     )
+    subprocess.run(['docker', 'cp', str(AI.parent / 'docs/assets/logo/IntelliThings-logo-horizontal-white.svg'),
+                    f'zircon-proxy:/app/pages/{page}/IntelliThings-logo-horizontal-white.svg'], check=True)
+    subprocess.run(['docker', 'cp', str(AI / 'deployment/zircon/icons'),
+                    f'zircon-proxy:/app/pages/{page}/'], check=True)
     for asset in ("SpaceGrotesk.ttf", "OFL.txt"):
         subprocess.run(
             [

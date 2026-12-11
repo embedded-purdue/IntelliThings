@@ -1,6 +1,6 @@
 # MQTT topics and payloads
 
-> Demo planning update: [the demo device inventory](../../ai/docs/demo-device-inventory.md) proposes separate room topics. The proposed demo section below predates that handoff and still needs synchronization; existing node and emulator contracts are unchanged.
+> Historical demo planning update: [the demo device inventory](../../ai/docs/demo-device-inventory.md) proposes separate room topics. The proposed demo section below predates that handoff and still needs synchronization; existing node and emulator contracts are unchanged.
 
 > **Status: agreed (Oct 4).** This file is **the single list of every MQTT topic** used in
 > IntelliThings. Add a topic here before anyone publishes to it. Changes need review from the
@@ -220,3 +220,31 @@ HA creates MQTT entities from retained discovery configs on
   discovery configs on their own `…/sensors` and `…/status` topics.**
 - The AI summary sensors are also registered as MQTT entities; see
   [`ha-entities.md`](ha-entities.md).
+
+
+## Demo master v1.4.0 AI integration (December 11)
+
+This implementation follows the supplied demo-master handoff. It records the
+currently deployed AI integration; the cross-team contract review described at
+the top of this document is still separate from that implementation.
+The legacy proposed whole-house/node demo section above does not describe these
+current room snapshots.
+
+| Topic | Publisher → subscriber | QoS | Retained | Payload |
+|---|---|---|---|---|
+| `intellithings/demo/home` | demo master → HA/AI | 1 | yes | Household state, including alarm, outage, locks, occupants and power |
+| `intellithings/demo/outside` | demo master → HA/AI | 1 | yes | Weather, outdoor temperature and yard observations |
+| `intellithings/demo/<room>` | demo master → HA/AI | 1 | yes | Room observations, including smoke, CO, noise and applicable leak fields |
+| `intellithings/demo/home/updated` | demo master → AI watcher | 1 | no | `home_updated` event with unique `event_id`, source, kind, name, optional ts |
+| `intellithings/demo/home/doorbell` | demo master → subscribers | 1 | no | Doorbell event |
+| `intellithings/ai/rooms/<room>/summary` | AI → HA/demo master | 1 | yes | `{text, ts}`; room text at most 130 characters |
+
+See [the inventory](../../ai/docs/demo-device-inventory.md) for all new fields and
+metric units. Snapshot `ts` is omitted until clock sync. Decode JSON by field name,
+not ordering. The update event follows all area snapshots; deduplicate by event_id,
+ignore retained triggers, debounce for two seconds, and coalesce a pending update
+while an assessment runs. Reconnect republishes do not trigger a new assessment.
+The shortest scenario gap is about 16 seconds. Demo work has a 12-second budget,
+leaving time for debounce and bounded final status cleanup. A timeout is reported;
+partial intent records are not silently retried. Prior demo states are not context
+for independently generated scenarios. No time_of_day field is assumed.

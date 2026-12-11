@@ -88,3 +88,18 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
             saved = json.loads((root/"inference.json").read_text())
             self.assertEqual(len(saved["actions"]), 1)
             self.assertEqual(len(saved["requests"]), 2)
+
+    async def test_oversized_no_action_reply_gets_structured_summary_without_tools(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);prompt=root/'prompt.txt';prompt.write_text('Summarize')
+            s=session()
+            @asynccontextmanager
+            async def connect(*args): yield s
+            oversized={'summary':'No action','room_summaries':{**ROOM_SUMMARIES,'bedroom':'x'*131}}
+            final={'summary':'No action','room_summaries':ROOM_SUMMARIES}
+            complete=AsyncMock(side_effect=[{'content':json.dumps(oversized)},{'content':json.dumps(final)}])
+            with patch.object(inference,'connect',connect),patch.object(inference,'complete',complete):
+                result=await pipeline.run_inference({'context':CONTEXT,'fetched_at':'now'},root,prompt,'key','model',3,2048,mcp_url='test')
+            self.assertEqual(result,0)
+            self.assertEqual(complete.call_args.kwargs['tool_choice'],'none')
+            s.call_tool.assert_not_awaited()

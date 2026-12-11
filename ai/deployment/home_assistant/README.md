@@ -17,9 +17,9 @@ demo master's inventory. Requested helpers have distinct entity IDs beginning
 
 With `DEMO_INTENTS_ENABLED=1` in the root `.env`, the agent advertises only
 `request_demo_device_change`, replacing the legacy cooling-helper tool. It records
-at most one request per cycle through HA's switch/select/number services, verifies
-the requested helper state, journals `intent_recorded`, and publishes a latest
-request display message. It never calls a service on an observed/physical entity.
+up to eight distinct requests per cycle through HA's switch/select/number services, verifies
+the requested helper state, journals `intent_recorded`, and publishes a combined
+room request display message. It never calls a service on an observed/physical entity.
 The tool validates the exact allowlisted target, type, options and numeric limits.
 
 The request topics `intellithings/demo/requests/<room>/<field>` are retained at
@@ -78,7 +78,7 @@ a timestamp attribute. MQTT discovery must remain enabled.
 | `sensor.ai_inference_status` | `intellithings/ai/inference_status` |
 
 Summary messages use `{"text":"...","ts":"<ISO8601>"}`. Room
-summaries target 3–6 words, at most 60 characters, and are grounded in each room's
+summaries target 1–2 short sentences, at most 130 characters, and are grounded in each room's
 readings; missing readings should produce a message such as "Sensor data unavailable".
 The overall summary keeps its existing 255-character limit. One model response
 contains only the overall and room summaries. Executed tool calls are recorded

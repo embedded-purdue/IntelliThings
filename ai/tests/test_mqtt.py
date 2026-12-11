@@ -72,7 +72,10 @@ class PublicationTests(unittest.IsolatedAsyncioTestCase):
             seen.append(body)
             self.assertEqual(body['qos'], 1)
             self.assertIs(body['retain'], True)
-            self.assertEqual(json.loads(body['payload']), {'text': expected[body['topic']], 'ts': STAMP})
+            payload = {'text': expected[body['topic']], 'ts': STAMP}
+            if body['topic'] == mqtt.SUMMARY_TOPIC:
+                payload['display_time_et'] = mqtt.eastern_display_time(STAMP)
+            self.assertEqual(json.loads(body['payload']), payload)
             if body['topic'].endswith('/bad/display'):
                 return httpx.Response(500)
             if body['topic'].endswith('/slow/display'):
@@ -170,3 +173,10 @@ class PublicationTests(unittest.IsolatedAsyncioTestCase):
                     reset.assert_awaited_once()
                     self.assertEqual(reset.call_args.args[2], 'stop thinking')
                 self.assertEqual(json.loads((root / 'mqtt_status.json').read_text())['reason'], reason)
+
+
+class EasternTimeTests(unittest.TestCase):
+    def test_short_eastern_time_uses_timestamp_daylight_saving_rules(self):
+        self.assertEqual(mqtt.eastern_display_time('2026-12-11T02:01:11.246901+00:00'), '9:01 PM EST')
+        self.assertEqual(mqtt.eastern_display_time('2026-07-11T02:01:11+00:00'), '10:01 PM EDT')
+        self.assertEqual(mqtt.eastern_display_time('2026-12-11T02:01:11'), '')

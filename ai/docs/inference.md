@@ -1,9 +1,10 @@
-# Purdue GenAI inference with OpenRouter fallback
+# Home inference: DeepSeek via OpenRouter, optional Purdue primary
 
 `ai/main.py` collects fresh Home Assistant context, then sends `context` and
-`fetched_at` to Purdue GenAI Studio first, falling back to OpenRouter on model
-errors. It does not send the duplicate raw MCP envelope.
-This stage can execute one targeted action per cycle, then save a structured
+`fetched_at` to the configured provider. The live deployment uses
+`deepseek/deepseek-v4.1-flash-1017` through OpenRouter (`GENAI_ENABLED=0`).
+When enabled, Purdue GenAI Studio is tried first with OpenRouter fallback on model errors. It does not send the duplicate raw MCP envelope.
+This stage can execute up to eight distinct targeted actions per cycle, then save a structured
 recommendation. With `DEMO_INTENTS_ENABLED=1`, it records a requested demo state
 without changing observed devices; otherwise it uses the configured
 `intent__HassTurnOn` MCP control.
@@ -114,9 +115,9 @@ string in `content`, and exposes its parsed fields in `recommendation`:
 - `room_summaries`: one required string for every area in the fresh HA context,
   plus any configured display destinations. Keys are normalized HA area names
   (for example `Second Bedroom` → `second_bedroom`), each nonempty and at most
-  60 characters. The response schema is rebuilt each cycle and rejects missing
+  130 characters. The response schema is rebuilt each cycle and rejects missing
   or invented room keys. `room_inventory` in the saved envelope records names
-  and entity counts for auditing coverage. The prompt targets 3–6 words per room and
+  and entity counts for auditing coverage. The prompt targets 1–3 short sentences per room and
   uses "Sensor data unavailable" when that room has no usable readings. Messages
   interpret the available room sensors: highlight an issue and a useful suggestion,
   or give a reassuring assessment when supported. They should not list raw readings
@@ -174,10 +175,10 @@ reported there and sent to the LLM as missing rather than silently controllable.
 If HA changes the context format, unrecognized entities are not offered as targets.
 
 The model receives a narrowed `intent__HassTurnOn` schema with exact names and
-domains. Broad area calls and other tools are rejected. Up to one call is executed,
-its MCP result is sent back to the model, and a second request generates the final
+domains. Broad area calls and other tools are rejected. A batch of up to eight calls is validated before any action, then executed sequentially.
+Duplicate targets and call IDs are rejected. Every result is sent back to the model, and a second request generates the final
 JSON with tools disabled. The same total `--llm-timeout` budget covers discovery,
-model requests, and the tool call. There are no action retries.
+model requests, and all tool calls. There are no action retries.
 
 `actions.json` records the call before execution and its result afterward, even
 if the final model response fails. Discovery resets this file each cycle, so it
@@ -304,3 +305,59 @@ failure categories even when inference fails. It contains no API credentials.
 
 Set `GENAI_ENABLED=0` for OpenRouter-only routing while preserving the Purdue key.
 Set it to `1` to restore Purdue-first routing with fallback.
+
+
+## Demo master v1.4 context and timing
+
+The 55 additions in `config/demo_v1_4_fields.json` are registered as read-only HA
+observations by `tools/register_demo_observations.py --publish`, assigned to their
+room areas and exposed to Assist. Outside/home observations remain household
+context; indoor room measurements are not replaced by outdoor temperature.
+The watcher stores outdoor values with their metric units and current demo state.
+Inference receives this as `outdoor_context` only when that state still matches.
+Smoke, CO, leaks, alarms and outages take precedence over comfort suggestions.
+Weather observations are simulated, not a forecast; no previous scenario is reused.
+
+MQTT update events already trigger assessments after a two-second debounce. Demo
+cycles now have a 12-second work budget with a bounded final thinking reset, and
+`cycle_status.json` records elapsed time and success. Slow requests are cancelled;
+uncertain actions remain journaled and are not retried. This targets the minimum
+16-second scenario interval; timeouts can still prevent a new summary being published.
+Normal non-demo scheduled cycles retain their existing budgets.
+
+
+## Action presentation
+
+The prompt favors proactive, evidence-backed improvements across rooms, using
+up to eight distinct tools per batch. Output describes confirmed HA target
+settings without demo/request terminology. Observations remain distinct from
+control targets: intent helpers do not mutate the demo master or prove a physical
+change. Do not increase random sampling to produce arbitrary actions.
+DeepSeek reasoning is disabled to fit the short interactive cycle budget.
+Both providers omit structured-summary formatting during tool selection, then
+require the summary schema after tool results. This lets DeepSeek emit actual
+function calls instead of fitting action descriptions into summary JSON.
+
+
+### Unchanged and repeated targets
+
+The demo tool inventory includes the observed value separately from the HA target
+helper. Execution compares the current snapshot value before any HA write:
+matching booleans, enum states and numeric values return `skipped_no_change`.
+A control already acted on in that snapshot returns `skipped_duplicate`, even if
+the model proposes a different target. Neither result creates a new action card.
+A historical helper value from another snapshot does not block a justified new
+change after the demo generates a fresh observed state.
+
+### Demo prompt interpretation
+
+`home_status.txt` supplies the shared evidence, tool-result and display contracts.
+`demo_mode.txt` is appended only for a current demo snapshot or an intent-only
+control inventory. It supplies configured demo danger thresholds, hazard priority,
+weather/occupancy interpretation and urgent wording. The current eight-control
+batch support and hard 130-character room limit supersede the older guide's
+one-control and 60-character assumptions. Short urgent messages remain encouraged.
+The story clock is used only when supplied; collection timestamps never stand in
+for it. No scenario title or expected-response metadata is added as model evidence.
+
+Action calls now require `reason`: a brief public explanation of the observed condition and intended benefit (1–130 characters, nonblank, single line). Validation occurs before any HA write. The reason is recorded with the successful target and published in history and current spotlight attributes. It is never passed as a device service parameter. Skipped, failed and superseded actions do not create successful-action reasons. Whole-home MQTT summaries also carry `display_time_et`, formatted using America/New_York rules for the timestamp. The summary timestamp sensor exposes only the short time and EST/EDT suffix for consumers that display it; Zircon no longer duplicates the whole-home summary.

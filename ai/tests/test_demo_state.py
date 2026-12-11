@@ -12,6 +12,21 @@ from agent.storage import write_json, timestamp
 
 
 class SpotlightTests(unittest.TestCase):
+    def test_action_history_survives_snapshots_deduplicates_and_is_bounded(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"XDG_STATE_HOME": directory}
+        ):
+            for i in range(205):
+                entry = {"state_id": str(i), "entity_id": "fan", "room": "kitchen",
+                         "text": "Fan on", "ts": str(i)}
+                demo_state.record_intent(entry)
+            demo_state.record_intent(entry)
+            entries = demo_state.read("action_history.json")["entries"]
+            self.assertEqual(len(entries), 200)
+            self.assertEqual(entries[0]["state_id"], "5")
+            self.assertEqual(entries[-1]["state_id"], "204")
+            self.assertEqual(len(demo_state.read("demo_intent.json")["requests"]), 1)
+
     def test_watcher_heartbeat_expiry_invalidates_current_snapshot(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             "os.environ", {"XDG_STATE_HOME": directory, "DEMO_STATE_WATCH_ENABLED": "1"}
@@ -27,6 +42,15 @@ class SpotlightTests(unittest.TestCase):
                 {"seen_at": timestamp()},
             )
             self.assertEqual(demo_state.current_id(), "one")
+
+    def test_reasons_are_complete_and_only_belong_to_active_room_snapshot(self):
+        actions = [{'room':'kitchen', 'text':'AI actions · Kitchen fan: off → on', 'reason':'Humidity is high.'},
+                   {'room':'kitchen', 'text':'AI actions · Kitchen light: on → off', 'reason':'Room is empty.'},
+                   {'room':'office', 'text':'AI actions · Office fan: off → on', 'reason':'CO2 is high.'}]
+        intent = {'state_id':'one', 'requests':actions}
+        self.assertEqual(demo_state.spotlight_payload('kitchen', {}, 'one', intent)['actions'], actions[:2])
+        self.assertEqual(demo_state.spotlight_payload('kitchen', {}, 'two', intent)['actions'], [])
+        self.assertEqual(demo_state.spotlight_payload('kitchen', {'smoke_detected':True}, 'one', intent)['actions'], [])
 
     def test_normal_states_hidden_and_noteworthy_states_specific(self):
         self.assertEqual(
@@ -60,7 +84,7 @@ class SpotlightTests(unittest.TestCase):
             "text": "AI requests · Kitchen fan → on",
         }
         self.assertTrue(
-            demo_state.spotlight("kitchen", {}, "old", intent).startswith("AI requests")
+            demo_state.spotlight("kitchen", {}, "old", intent).startswith("AI actions")
         )
         self.assertEqual(
             demo_state.spotlight("kitchen", {}, "new", intent), "No active alert"
@@ -131,6 +155,6 @@ class StaleRequestTests(unittest.IsolatedAsyncioTestCase):
         ) as client:
             with self.assertRaisesRegex(ValueError, "stale"):
                 await demo_intents.execute(
-                    {"entity_id": "switch.requested_fan", "value": "on"}, controls
+                    {"entity_id": "switch.requested_fan", 'reason': 'Occupied room needs ventilation.', "value": "on"}, controls
                 )
             client.assert_not_called()

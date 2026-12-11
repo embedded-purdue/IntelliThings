@@ -980,7 +980,7 @@ function applyRanges() {
 
 // ============================================================ AI messages
 let AIBOX = [], ALLMSGS = [], AI = null;
-const ROOM_MSG_LIMIT = 60;
+const ROOM_MSG_LIMIT = 130;
 function buildAI() {
   AIBOX = META.nodes.map((node) => {
     const screen = el("div", { class: "screen none", text: "No message yet" });
@@ -1017,13 +1017,13 @@ function renderAI(ai) {
     }
     const len = [...m.text].length;
     fill(B.meta,
-      el("span", { class: "count" + (len > ROOM_MSG_LIMIT ? " over" : ""), title: "Room messages are at most 60 characters", text: `${len}/${ROOM_MSG_LIMIT}` }),
+      el("span", { class: "count" + (len > ROOM_MSG_LIMIT ? " over" : ""), title: "Room messages are at most 130 characters", text: `${len}/${ROOM_MSG_LIMIT}` }),
       m.ts ? el("span", { text: "ts " + m.ts }) : null,
       el("span", { text: fmtAgo(m.age_s) }),
       m.retained ? el("span", { class: "badge", text: "retained" }) : null,
       m.raw ? el("span", { class: "badge bad", text: "not {text} JSON" }) : null,
       m.truncated ? el("span", { class: "badge bad", text: "truncated" }) : null,
-      len > ROOM_MSG_LIMIT ? el("span", { class: "badge bad", text: "over 60 chars" }) : null);
+      len > ROOM_MSG_LIMIT ? el("span", { class: "badge bad", text: "over 130 chars" }) : null);
   });
   const sm = ai.summary;
   fill($("summary"),

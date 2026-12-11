@@ -117,7 +117,7 @@ def definitions():
             (
                 f"homeassistant/sensor/{uid}/config",
                 {
-                    "name": label + " latest AI request",
+                    "name": label + " latest AI action",
                     "unique_id": uid,
                     "default_entity_id": "sensor." + uid,
                     "state_topic": f"intellithings/ai/intents/{room}",
@@ -126,6 +126,14 @@ def definitions():
                 },
             )
         )
+    discovery.append(("homeassistant/sensor/intellithings_action_history/config", {
+        "name": "Agent action history", "unique_id": "intellithings_action_history",
+        "default_entity_id": "sensor.intellithings_action_history",
+        "state_topic": "intellithings/ai/action_history", "value_template": "{{ value_json.text }}",
+        "json_attributes_topic": "intellithings/ai/action_history",
+        "json_attributes_template": "{{ {'entries': value_json.entries} | tojson }}",
+        "icon": "mdi:history",
+    }))
     mapping = json.loads((AI / "config/zircon_demo.json").read_text())
     for room in mapping.get("spotlight_anchors", {}):
         uid = f"intellithings_spotlight_{room}"
@@ -137,6 +145,8 @@ def definitions():
                     "unique_id": uid,
                     "default_entity_id": "sensor." + uid,
                     "state_topic": f"intellithings/ai/spotlights/{room}",
+                    "json_attributes_topic": f"intellithings/ai/spotlights/{room}",
+                    "json_attributes_template": "{{ {'actions': value_json.actions | default([]), 'state_id': value_json.state_id | default('')} | tojson }}",
                     "value_template": "{{ value_json.text }}",
                 },
             )
@@ -173,7 +183,7 @@ def definitions():
                 "unique_id": "intellithings_ai_updated",
                 "default_entity_id": "sensor.intellithings_ai_updated",
                 "state_topic": "intellithings/ai/summary",
-                "value_template": "Updated: {{ as_datetime(value_json.ts).strftime('%H:%M:%S UTC') }}",
+                "value_template": "{{ value_json.display_time_et | default('') }}",
             },
         )
     )
@@ -274,7 +284,7 @@ def main():
                     "/api/services/mqtt/publish",
                     json={
                         "topic": config["state_topic"],
-                        "payload": json.dumps({"text": "No AI request recorded"}),
+                        "payload": json.dumps({"text": "No AI action recorded"}),
                         "qos": 1,
                         "retain": True,
                     },

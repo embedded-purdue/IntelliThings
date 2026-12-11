@@ -8,7 +8,7 @@ const ROOMS = [
 const METRICS = [
   ['temperature_c', 'Temperature'], ['humidity_pct', 'Humidity'], ['co2_ppm', 'CO₂'], ['pm2_5_ugm3', 'PM2.5'],
   ['voc_index', 'VOC index'], ['lux', 'Light level'], ['distance_mm', 'Distance'],
-  ['pm1_0_ugm3', 'PM1.0'], ['pm10_ugm3', 'PM10'],
+  ['pm1_0_ugm3', 'PM1.0'], ['pm10_ugm3', 'PM10'], ['co_ppm', 'CO'], ['noise_db', 'Noise'],
 ];
 const entityId = (room, key, domain = 'sensor') => `${domain}.intellithings_demo_${room}_${key}`;
 const usable = entity => entity && !['unavailable', 'unknown', ''].includes(entity.state);
@@ -23,6 +23,7 @@ class IntelliThingsLive extends HTMLElement {
     const url = new URL(config.zircon_url, location.href);
     if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Use an HTTP(S) Zircon URL');
     this.config = {...config, zircon_url: url.href};
+    this.activitySignature = null;
     this.build();
     this.update();
   }
@@ -99,23 +100,30 @@ class IntelliThingsLive extends HTMLElement {
         @media(max-width:1200px) { .stage { grid-template-columns:minmax(0,1fr) 256px; gap:16px; } .rooms { grid-template-columns:repeat(2,minmax(0,1fr)); } }
         @media(max-width:850px) { .shell { padding:0 24px 24px; } .header { margin:0 -24px; padding:24px; } .brand { width:192px; } .stage { display:flex; flex-direction:column; gap:24px; } .viewer,.aside { width:100%; } .aside { grid-template-columns:1fr 1fr; } .summary { border-bottom:0; padding-bottom:0; } .frame { height:640px; } .kpi { padding:0 16px; } .kpi strong { font-size:26px; } }
         @media(max-width:520px) { .shell { padding:0 16px 24px; } .header { margin:0 -16px; padding:16px; flex-wrap:wrap; gap:16px; } .brand { width:176px; } .header h1 { order:3; width:100%; border:0; padding:0; font-size:16px; } .header #connection { font-size:10px; } .kpis { grid-template-columns:1fr 1fr; gap:16px 0; padding:24px 0; } .kpi { padding:0 16px; } .kpi:nth-child(3) { padding-left:0; } .kpi:nth-child(2) { border:0; } .kpi strong { font-size:28px; } .kpi small { font-size:10px; } .aside { grid-template-columns:1fr; } .summary { border-bottom:1px solid var(--border); padding-bottom:24px; } .rooms { grid-template-columns:1fr; } .rooms-head { align-items:start; flex-direction:column; gap:8px; } .frame { height:520px; } .panel-head { flex-wrap:wrap; gap:8px; } }
+        .home-summary { padding:40px 0; }
+        .home-summary .assessment { font-size:24px; line-height:1.5; max-width:1100px; }
+        .summary-meta { display:flex; gap:16px; align-items:center; margin-top:12px; }
+        .summary-meta .timestamp { margin:0; }
+        .aside { gap:16px; } #activity { max-height:80vh; overflow:auto; }
+        .activity-item { border-left:1px solid var(--border); padding:0 12px 22px 20px; margin-left:7px; position:relative; }
+        .activity-item:before { content:''; position:absolute; left:-5px; top:4px; width:9px; height:9px; border-radius:50%; background:#ccc; }
+        .activity-item time { display:block; color:var(--secondary); font-size:11px; margin-bottom:8px; }
+        .activity-item p { font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+        .room { padding:12px; } .room-title { margin-bottom:12px; } .reading strong { font-size:18px; }
+        .room-summary { min-height:0; margin-top:12px; padding-top:8px; } .room-summary small { display:none; }
+        .room details { margin-top:8px; } .rooms { gap:10px; }
+        @media(max-width:850px) { .aside { display:block; } #activity { max-height:340px; margin-top:20px; } .home-summary .assessment { font-size:20px; } }
       </style>
       <main class="shell">
         <header class="header"><img class="brand" src="/local/intellithings/IntelliThings-logo-horizontal-white.svg" alt="IntelliThings"><h1>Home overview</h1><div id="connection" class="badge"><i class="dot"></i><span>Connecting</span></div></header>
-        <section class="kpis" aria-label="Home readings">
-          <div class="kpi"><span class="label">Rooms occupied</span><strong id="occupied">—</strong><small id="occupied-note">Waiting for sensors</small></div>
-          <button class="kpi" id="co2-kpi"><span class="label">Highest room CO₂</span><strong id="co2">—</strong><small id="co2-room">Waiting for sensors</small></button>
-          <button class="kpi" id="pm-kpi"><span class="label">Highest room PM2.5</span><strong id="pm">—</strong><small id="pm-room">Waiting for sensors</small></button>
-          <div class="kpi"><span class="label">Windows open</span><strong id="windows">—</strong><small id="window-note">Waiting for sensors</small></div>
-        </section>
+        <section class="home-summary" aria-label="Home AI summary"><p class="assessment" id="assessment">Waiting for a home summary…</p><div class="summary-meta"><span class="badge" id="thinking"><span>Waiting</span></span><span class="timestamp" id="summary-age"></span></div><p class="status-note" id="status-note"></p></section>
         <section class="stage">
           <div class="panel viewer"><div class="panel-head"><h2>Floorplan</h2><div class="actions"><a id="open-zircon" target="_blank" rel="noopener noreferrer">Open 3D view ↗</a><button class="small-button" id="fullscreen">Full screen</button></div></div><div class="frame"><iframe title="IntelliThings interactive 3D home" allow="fullscreen" referrerpolicy="same-origin"></iframe></div></div>
-          <aside class="aside"><section class="panel summary" aria-label="Home AI summary"><div class="summary-header"><h2>AI assessment</h2><span class="badge" id="thinking"><span>Waiting</span></span></div><p class="assessment" id="assessment">Waiting for a home summary…</p><p class="muted timestamp" id="summary-age"></p><p class="status-note" id="status-note"></p></section>
-          <section class="panel home-state"><h3>Observed state</h3><div class="home-row"><span>Anyone home</span><strong id="anyone">—</strong></div><div class="home-row"><span>Front door</span><strong id="door">—</strong></div><div class="home-row"><span>Garage door</span><strong id="garage">—</strong></div><div class="home-row"><span>Doorbell motion</span><strong id="motion">—</strong></div><div class="home-row"><span>Sensor coverage</span><strong id="coverage">—</strong></div></section></aside>
+          <aside class="aside"><h2>Activity</h2><p class="muted">Latest 200 agent actions</p><div id="activity" role="log" aria-label="Agent activity history"><p class="muted">Waiting for agent actions…</p></div></aside>
         </section>
-        <header class="rooms-head"><h2>Room conditions</h2><p class="muted">Select a reading for details</p></header>
-        <section class="rooms" aria-label="Room conditions">${ROOMS.map(([room,label]) => `<article class="panel room" id="room-${room}"><div class="room-title"><h3>${label}</h3><span class="badge presence">—</span></div><div class="readings">${this.readings(room, METRICS.slice(0,4))}</div><div class="room-summary"><small>AI assessment</small><p class="room-assessment">Waiting for a room summary…</p><small class="room-age"></small></div><details><summary>Details & device states</summary><div class="readings more">${this.readings(room, METRICS.slice(4))}</div><div class="devices"></div><p class="request" hidden></p></details></article>`).join('')}</section>
-        <p class="footer">Measurements use Home Assistant’s reported units. AI requests are shown separately from observed device states. A retained summary may describe an earlier reading.</p>
+        <header class="rooms-head"><h2>Rooms</h2><p class="muted">Select a reading for details</p></header>
+        <section class="rooms" aria-label="Room conditions">${ROOMS.map(([room,label]) => `<article class="panel room" id="room-${room}"><div class="room-title"><h3>${label}</h3><span class="badge presence">—</span></div><div class="readings">${this.readings(room, METRICS.slice(0,2))}</div><div class="room-summary"><small>AI assessment</small><p class="room-assessment">Waiting for a room summary…</p><small class="room-age"></small></div><details><summary>Details & device states</summary><div class="readings more">${this.readings(room, METRICS.slice(2))}</div><div class="devices"></div><p class="request" hidden></p></details></article>`).join('')}</section>
+        <p class="footer">Measurements use Home Assistant’s reported units. Agent targets and observed readings update independently. A retained summary may describe an earlier reading.</p>
       </main>`;
     this.shadowRoot.querySelector('iframe').src = this.config.zircon_url;
     this.shadowRoot.querySelector('#open-zircon').href = this.config.zircon_url;
@@ -134,6 +142,27 @@ class IntelliThingsLive extends HTMLElement {
   readings(room, metrics) {
     return metrics.map(([key,label]) => `<button class="reading" data-entity="${entityId(room,key)}" aria-label="${label} details"><span>${label}</span><strong data-reading="${entityId(room,key)}">—</strong></button>`).join('');
   }
+  renderActivity() {
+    const entries = this.state('sensor.intellithings_action_history')?.attributes.entries || [];
+    const signature = JSON.stringify(entries);
+    if (signature === this.activitySignature) return;
+    this.activitySignature = signature;
+    const root = this.shadowRoot.querySelector('#activity');
+    root.replaceChildren();
+    if (!entries.length) { const p = document.createElement('p'); p.className='muted'; p.textContent='Waiting for agent actions…'; root.append(p); }
+    for (const entry of [...entries].reverse()) {
+      const item = document.createElement('article'); item.className='activity-item';
+      const time = document.createElement('time'); time.dateTime=entry.ts;
+      const date = new Date(entry.ts);
+      time.textContent = `${Number.isNaN(date.getTime()) ? '' : date.toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})} · ${(entry.room || 'home').replaceAll('_',' ')}`;
+      const text = document.createElement('p'); text.textContent=(entry.text || '').replace(/^AI (actions|requests) · /,'');
+      item.append(time,text);
+      if (typeof entry.reason === 'string' && entry.reason.trim()) {
+        const reason = document.createElement('p'); reason.className='muted'; reason.textContent=entry.reason; item.append(reason);
+      }
+      root.append(item);
+    }
+  }
   update() {
     if (!this._hass || !this.config) return;
     const states = this._hass.states;
@@ -151,30 +180,7 @@ class IntelliThingsLive extends HTMLElement {
     this.text('#summary-age', age.label + (age.stale && usable(summary) ? ' · Check freshness' : ''));
     this.shadowRoot.querySelector('#summary-age').dataset.stale = String(age.stale);
     this.text('#status-note', !connected ? 'Disconnected from Home Assistant. These are the last received readings.' : active ? 'New assessment in progress. Previous report shown.' : '');
-    const presence = ROOMS.map(([room]) => this.state(entityId(room,'presence','binary_sensor'))).filter(usable);
-    this.text('#occupied', presence.length ? `${presence.filter(e=>e.state==='on').length} / 8` : '—');
-    this.text('#occupied-note', `${presence.length} of 8 presence sensors available`);
-    for (const [key,prefix] of [['co2_ppm','co2'],['pm2_5_ugm3','pm']]) {
-      const found = ROOMS.map(([room,label]) => ({entity:states[entityId(room,key)],label})).filter(x=>usable(x.entity) && Number.isFinite(Number(x.entity.state))).sort((a,b)=>Number(b.entity.state)-Number(a.entity.state));
-      this.renderMetric(this.shadowRoot.querySelector(`#${prefix}`), found[0]?.entity.entity_id);
-      this.text(`#${prefix}-room`, found.length ? found[0].label + (found.length<8 ? ` · ${found.length}/8 available` : '') : 'No available readings');
-      const button = this.shadowRoot.querySelector(`#${prefix}-kpi`);
-      button.dataset.entity = found[0]?.entity.entity_id || '';
-      button.disabled = !found.length;
-    }
-    const windows = ROOMS.map(([room,label])=>({entity:states[entityId(room,'window_open','binary_sensor')],label})).filter(x=>x.entity);
-    const availableWindows = windows.filter(x=>usable(x.entity));
-    const open = availableWindows.filter(x=>x.entity.state==='on');
-    this.text('#windows', availableWindows.length ? open.length : '—');
-    this.text('#window-note', `${availableWindows.length}/${windows.length} monitored windows available`);
-    const homeValue = (selector,room,key,on,off) => {const e=this.state(entityId(room,key,'binary_sensor'));this.text(selector, usable(e) ? e.state==='on' ? on : off : 'Unavailable');};
-    homeValue('#anyone','home','anyone_home','Yes','No');
-    // HA binary_sensor lock: on = unlocked, off = locked (inverted from demo locked boolean).
-    homeValue('#door','home','front_door_locked','Unlocked','Locked');
-    homeValue('#garage','garage','door_open','Open','Closed');
-    homeValue('#motion','home','doorbell_motion','Detected','None');
-    const all = ROOMS.flatMap(([room]) => [...METRICS.map(([key])=>states[entityId(room,key)]),states[entityId(room,'presence','binary_sensor')]]);
-    this.text('#coverage', `${all.filter(usable).length} / 80 readings`);
+    this.renderActivity();
     this.shadowRoot.querySelectorAll('[data-reading]').forEach(node=>{this.renderMetric(node,node.dataset.reading);});
     for (const [room,label,summaryKey] of ROOMS) {
       const root = this.shadowRoot.querySelector(`#room-${room}`);
@@ -191,11 +197,12 @@ class IntelliThingsLive extends HTMLElement {
         const name = (x.attributes.friendly_name || x.entity_id).replace(/^IntelliThings Demo /,'').replace(new RegExp('^'+label+' ', 'i'),'');
         let value = usable(x) ? x.state : 'Unavailable';
         if (usable(x) && ['window','garage_door','door'].includes(x.attributes.device_class)) value = x.state==='on' ? 'Open' : 'Closed';
+        if (usable(x) && ['smoke','moisture','problem'].includes(x.attributes.device_class)) value = x.state==='on' ? 'Detected' : 'Clear';
         return `${name}: ${value}${x.attributes.unit_of_measurement ? ' '+x.attributes.unit_of_measurement : ''}`;
       }).join('\n');
       const request = this.state(`sensor.intellithings_intent_${room}`);
-      root.querySelector('.request').hidden = !usable(request) || request.state==='No AI request recorded';
-      root.querySelector('.request').textContent = usable(request) ? request.state + ' · Recorded request; not proof of a device change.' : '';
+      root.querySelector('.request').hidden = !usable(request) || ['No AI request recorded','No AI action recorded'].includes(request.state);
+      root.querySelector('.request').textContent = usable(request) ? request.state.replace(/^AI (requests|actions) · /, 'Agent action · ') : '';
     }
   }
 }
