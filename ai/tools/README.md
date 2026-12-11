@@ -82,3 +82,17 @@ exported `HA_BASE_URL` or `HA_MCP_URL` values overriding `.env` if the error per
 
 References: [Home Assistant MCP Server](https://www.home-assistant.io/integrations/mcp_server/)
 and [MCP Python SDK v1](https://github.com/modelcontextprotocol/python-sdk/tree/v1.x).
+
+## Demo presentation tools
+
+| Tool | Purpose |
+|---|---|
+| `register_demo_intents.py --publish` | Register HA requested-state helpers and presentation sensors |
+| `map_zircon_demo.py --apply` | Back up and save room/card/heatmap mappings; omit `--apply` to preview |
+| `style_zircon_demo.py` | Install overlay/font assets, guarded renderer patches and the saved demo view |
+| `watch_demo.py` | Read demo snapshots, trigger assessment and refresh current indicators (systemd service) |
+
+See the [floorplan deployment guide](../docs/3d-floorplan-plan.md) and
+[Live dashboard installer](../deployment/dashboard/README.md). These demo controls
+record intent in HA; they never write demo-master readings. Runtime backups and
+state files stay outside the repository.

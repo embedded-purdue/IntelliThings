@@ -126,8 +126,16 @@
     "kitchen": "OV3VUWByaHSc",
     "home": "sBfUuaGyFC5E"
   },
-  "featured_devices": [
-    "qJBvTvG3Y7Lb",
-    "nPttLkpSFvJb"
-  ]
+  "featured_devices": [],
+  "spotlight_anchors": {
+    "master_bedroom": "yy9CObq3FVVa",
+    "second_bedroom": "CQ1Ws1zEdcaw",
+    "kitchen": "nPttLkpSFvJb",
+    "living_room": "0tPq8T28MTvG",
+    "bathroom": "Cso5O2HwXDiY",
+    "garage": "qJBvTvG3Y7Lb",
+    "office": "QVNodYlr7RGs",
+    "laundry": "jM8AuDl4qfje",
+    "home": "xPAJq72dPoYZ"
+  }
 }

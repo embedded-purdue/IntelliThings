@@ -15,7 +15,9 @@ async def complete(api_key, model, messages, timeout, max_tokens, response_schem
             "max_tokens": max_tokens, "reasoning_effort": "low"}
     if tools:
         body.update(tools=tools, tool_choice=tool_choice)
-    if response_schema:
+    # Tool selection must be free to emit a tool call. Apply the structured
+    # summary format only when no tools can be selected; infer validates both.
+    if response_schema and (not tools or tool_choice == "none"):
         body["response_format"] = {"type": "json_schema", "json_schema": {
             "name": "home_recommendation", "strict": True, "schema": response_schema}}
     async with asyncio.timeout(timeout):

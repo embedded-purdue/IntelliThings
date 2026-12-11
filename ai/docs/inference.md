@@ -72,11 +72,10 @@ successful inference, and returns a nonzero exit code. Check inference status an
 
 Requests use low reasoning effort, a 45-second total inference deadline, and a
 2048-token per-request completion cap (including reasoning tokens).
-After MCP discovery, Purdue receives at most 20 seconds, capped at half the
-remaining inference time. That deadline covers both its initial and post-tool
+After MCP discovery, Purdue receives the remaining inference time less a fallback
+reserve of ten seconds (half the remainder for budgets under twenty seconds). That deadline covers both its initial and post-tool
 requests; time spent executing a tool also consumes the budget. OpenRouter uses
-the remaining overall budget. Increasing `--llm-timeout` does not raise Purdue's
-20-second cap. The systemd unit allows 120 seconds for collection, inference,
+the remaining overall budget. Increasing `--llm-timeout` also increases the Purdue budget. The systemd unit allows 120 seconds for collection, inference,
 and parallel dashboard/MQTT publication; reinstall the unit and reload systemd after updating an existing setup.
 
 HTTP/connection errors, timeouts, empty or truncated responses, invalid JSON,
@@ -299,3 +298,9 @@ A hard process kill or unreachable broker can leave an old flag until the next
 successful reset; use the status timestamp to detect that case. All HA cards
 can read `sensor.ai_inference_status`. Emulator firmware needs an additional
 subscription to render the shared status; its room message subscriptions already work.
+
+`request_status.json` records provider attempts, elapsed seconds, and sanitized
+failure categories even when inference fails. It contains no API credentials.
+
+Set `GENAI_ENABLED=0` for OpenRouter-only routing while preserving the Purdue key.
+Set it to `1` to restore Purdue-first routing with fallback.

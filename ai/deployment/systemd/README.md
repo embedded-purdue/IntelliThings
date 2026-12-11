@@ -47,3 +47,24 @@ systemctl --user start intellithings-context.service
 systemctl --user disable --now intellithings-context.timer
 ```
 
+
+## Demo snapshot watcher
+
+For intent-only demos, also install `intellithings-demo-watch.service` and set
+`DEMO_INTENTS_ENABLED=1`, `DEMO_STATE_WATCH_ENABLED=1`, and `DEMO_MASTER_URL` in
+`.env`. The watcher reads the demo HTTP API, triggers assessment after a stable
+new snapshot, and publishes current request/attention indicators. It waits for
+an active pipeline run to finish. The five-minute timer remains a fallback.
+
+```bash
+cp ai/deployment/systemd/intellithings-demo-watch.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now intellithings-demo-watch.service
+journalctl --user -u intellithings-demo-watch.service -n 30 --no-pager
+# Disable both sources of future automatic assessments:
+systemctl --user disable --now intellithings-demo-watch.service intellithings-context.timer
+```
+
+Restart the watcher after changing its environment settings. Disabling these
+triggers does not cancel an already-running assessment. See the
+[floorplan guide](../../docs/3d-floorplan-plan.md) for snapshot expiry and setup.
