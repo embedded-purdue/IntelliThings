@@ -68,3 +68,32 @@ systemctl --user disable --now intellithings-demo-watch.service intellithings-co
 Restart the watcher after changing its environment settings. Disabling these
 triggers does not cancel an already-running assessment. See the
 [floorplan guide](../../docs/3d-floorplan-plan.md) for snapshot expiry and setup.
+
+### Zircon session recovery
+
+The optional `../zircon/zircon-watchdog.timer` checks the running `zircon-proxy`
+container every minute using `/proxy/load_proxy`. It requires JSON `status: ok`,
+so an HTTP 200 from the static web page cannot hide a failed cloud session.
+After a two-minute startup grace period, three consecutive failed checks trigger
+`docker restart`. Stopped containers are left alone. Each restart resets the grace
+period and failure count, limiting retries during an extended network outage.
+This host-side check preserves dashboard files inside the existing container.
+
+Install as the user who can run Docker:
+
+```sh
+mkdir -p ~/.local/lib/zircon-watchdog ~/.config/systemd/user
+cp ai/deployment/zircon/watchdog.py ~/.local/lib/zircon-watchdog/
+cp ai/deployment/zircon/zircon-watchdog.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now zircon-watchdog.timer
+```
+
+User lingering must be enabled for this timer to run before login
+(`loginctl show-user "$USER" -p Linger`; an administrator can enable it with
+`loginctl enable-linger "$USER"`). Docker must also be enabled at boot, and the
+container should retain its `unless-stopped` restart policy.
+
+Check `systemctl --user status zircon-watchdog.timer` and
+`~/.local/state/zircon-watchdog/status.json` for timer and failure status.
+Disable recovery with `systemctl --user disable --now zircon-watchdog.timer`.
