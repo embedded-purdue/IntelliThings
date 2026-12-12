@@ -7,12 +7,10 @@
 
 <p align="center"><b>An LLM-powered smart home companion system — from IoT to AIoT.</b></p>
 
-<!-- Hero shot of the ESP32 sensor node goes here. Save the photo as
-     docs/assets/sensor-node-hero.jpg (landscape, about 1600 px wide) and uncomment:
 <p align="center">
-  <img src="docs/assets/sensor-node-hero.jpg" alt="IntelliThings sensor node" width="720">
+  <img src="docs/assets/sensor-node-hero.jpg" alt="An IntelliThings sensor node in its 3D-printed case: the display shows the bedroom's readings and the AI's advice, with the LED bar glowing underneath" width="760">
 </p>
--->
+<p align="center"><sub>The master bedroom node: live readings, and the AI's message for this room.</sub></p>
 
 Most smart homes stop at "if this, then that" rules that someone has to write by hand.
 IntelliThings closes the loop: sensor nodes in each room report what's going on, an LLM agent
