@@ -43,10 +43,14 @@ added to [`docs/interfaces/ha-entities.md`](../docs/interfaces/ha-entities.md).
    many as possible. They mix **normal homes** with **abnormal ones** (a smoky kitchen, a door
    left open at night, a hot empty room…), so visitors see the agent both stay calm and react.
    Each group sets a value for **every** entity in the demo home, including device states.
+   **Built so far (v1.4.0):** 75 scenarios, 5 normal and 70 dramatic, most across several rooms
+   ([library](demo-master/README.md#scenario-library)).
 2. **The randomizer** picks one group and the demo master publishes it, to HA and to each node
    for its room.
 3. **Home Assistant automations/helpers decide when to call the LLM.** The demo master never calls
-   it directly.
+   it directly. Since v1.2.0 it publishes `intellithings/demo/home/updated` right after each new
+   set of values, so the agent can run at once instead of waiting for its 5-minute timer
+   ([details](demo-master/README.md#triggering-the-agent); proposed, for the AI lead to agree).
 4. **The agent reasons and acts** through HA as it does on live data.
 5. **Each node** shows its room's AI message; the **HA dashboard** shows the overall message.
 6. **After a time interval,** the randomizer picks the next group. The interval still needs
@@ -57,17 +61,19 @@ added to [`docs/interfaces/ha-entities.md`](../docs/interfaces/ha-entities.md).
 Visitors are invited to **press the buzzer**:
 
 1. **The scenario loop stops.**
-2. The web interface plays a **rolling animation** on every value for about **4 seconds**.
+2. The web interface plays a **rolling animation** on every value for **1 second** (4 s before demo master v1.3.1).
 3. **Every value lands on a new random value** and is published to HA and the nodes. Visitors
    then watch how the LLM reacts.
 4. **After a fixed time, the scenario loop resumes.**
 
 The roll length and the fixed time still need experiments: **open discussion**.
 
-**Random, but realistic.** Each entity has a **low and high cap**, and values never go outside
-it, because anything outside isn't a normal home. Example: indoor temperature between **60 °F and
-100 °F**; a roll near 100 °F reads as a possible fire hazard, which is exactly the kind of thing
-the agent should catch. Device states (lights on/off, doors open/closed, car in/out, someone
+**Random, but readable.** Since demo master v1.4.0 a roll isn't scattered noise: it's 1 to 3
+**incidents** (a fire, a storm, a flood, a break-in…) that start in one room and spread to a few
+others, on top of an otherwise normal home, so visitors and the agent both see a clear event
+([details](demo-master/README.md#buzzer-rolls)). Each entity still has a **low and high cap**;
+the caps are wide (indoor temperature up to 95 °C / 203 °F for fires) and only incidents and
+scenarios reach them. Device states (lights on/off, doors open/closed, car in/out, someone
 home or not) are rolled too. MQTT still carries **°C** (60–100 °F ≈ 15.6–37.8 °C); °F is only
 for what people see. The caps for each entity are **TBD**, along with whether values are spread
 evenly across the range or lean toward normal.
@@ -124,7 +130,7 @@ The AI messages need nothing new from the demo master: the agent publishes
 ## Open questions
 
 - **Timing** (open discussion, needs experiments): the interval between scenarios, the roll
-  length (about 4 s) and the fixed time before the loop resumes after a roll.
+  length (1 s since v1.3.4) and the fixed time before the loop resumes after a roll.
 - **The entity list for the whole home,** each entity's caps, and how values are spread within
   them.
 - **How HA switches the agent to the demo entities** in demo mode (exposure to Assist, a demo

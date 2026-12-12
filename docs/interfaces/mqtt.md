@@ -31,6 +31,9 @@
 | `intellithings/demo/state` *(proposed)* | demo master → nodes, HA | 1 | **yes** | Demo state JSON | [Demo mode](#proposed-intellithingsdemo-demo-mode) |
 | `intellithings/demo/home` *(proposed)* | demo master → HA | 1 | **yes** | Demo-home values JSON | [Demo mode](#proposed-intellithingsdemo-demo-mode) |
 | `intellithings/demo/<node_id>/sensors` *(proposed)* | demo master → node | 1 | **yes** | Sensor snapshot JSON | [Demo mode](#proposed-intellithingsdemo-demo-mode) |
+| `intellithings/demo/home/updated` *(proposed)* | demo master → AI pipeline | 1 | **no** | New-values event JSON (agent trigger) | [Demo mode](#proposed-intellithingsdemo-demo-mode) |
+| `intellithings/demo/outside` *(proposed)* | demo master → HA | 1 | **yes** | Weather and yard JSON | [Demo mode](#proposed-intellithingsdemo-demo-mode) |
+| `intellithings/demo/clock` *(proposed)* | demo master → HA, nodes | 1 | **yes** | Scenario time JSON | [Demo mode](#proposed-intellithingsdemo-demo-mode) |
 | `homeassistant/<component>/<unique_id>/config` | setup script → HA | 1 | **yes** | HA MQTT discovery config | [HA discovery](#home-assistant-discovery-homeassistant) |
 
 **Reserved namespaces:** `intellithings/ai/#` and `intellithings/emulator/#`, plus
@@ -170,6 +173,23 @@ build HA entities and agent behaviour for demo mode before the real demo master 
 - The AI messages don't change: the agent keeps publishing to `intellithings/<node_id>/display`
   and `intellithings/ai/summary`.
 - The demo master never calls the LLM; HA automations decide when the agent runs.
+- **Agent trigger (proposed Dec 6, built in demo master v1.2.0):** `intellithings/demo/home/updated`,
+  QoS 1, **not retained**, sent once right after the area snapshots of every new set of values
+  (a buzzer roll landing, a loop step), e.g.
+  `{"event":"home_updated","event_id":"boot-7-update-12","source":"buzzer","kind":"roll","name":"Random roll #4","ts":"…"}`.
+  Fields: [`demo/demo-master/README.md`](../../demo/demo-master/README.md#triggering-the-agent).
+  Needs the AI lead's agreement.
+- **Outside area and new fields (proposed Dec 10, built in demo master v1.4.0):**
+  `intellithings/demo/outside` (retained, the weather and the yard) and new fields in the room
+  and `home` payloads (smoke, carbon monoxide, noise, water leaks, alarm, power outage…). List:
+  [`demo/demo-master/README.md`](../../demo/demo-master/README.md#new-data-in-v140). Not in the
+  AI team's demo device inventory yet; needs the AI lead's agreement and HA entities.
+- **Scenario time (proposed Dec 10, built in demo master v1.5.0):** `intellithings/demo/clock`,
+  retained, `{"time":"03:00","time_of_day":"night","unix_time":1796889600,"utc_offset":-300,"ts":"…"}`.
+  `unix_time` (today at the scenario's time, `0` until synced) and `utc_offset` map straight to
+  the DWIN clock VPs `0x1020–0x1022`, so a node in demo mode can show the scenario's time.
+  Fields: [`demo/demo-master/README.md`](../../demo/demo-master/README.md#scenario-time). Needs
+  the Software and AI leads' agreement.
 - **Draft payloads to start from:** the emulator's experimental demo-mode stand-in already
   publishes a full version of `state`, `home` and `<node_id>/sensors` under
   [`intellithings/emulator/demo/#`](#reserved-intellithingsemulator) (format:
