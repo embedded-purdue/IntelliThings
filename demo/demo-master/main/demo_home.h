@@ -9,8 +9,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define DEMO_MAX_ENTITIES 160  // also MAX_ENTITIES in tools/gen_demo.py
-#define DEMO_MAX_SETS 20      // values one scenario can set (MAX_SETS)
+#define DEMO_MAX_ENTITIES 240  // also MAX_ENTITIES in tools/gen_demo.py (indexes are 8-bit)
+#define DEMO_MAX_SETS 32      // values one scenario can set (MAX_SETS)
 #define DEMO_NAME_MAX 47      // scenario name, UTF-8 bytes (MAX_NAME)
 #define DEMO_EXPECT_MAX 119   // expected AI response, UTF-8 bytes (MAX_EXPECT)
 #define DEMO_MAX_NODES 4      // areas with a sensor node
@@ -21,7 +21,8 @@ typedef enum { DEMO_NUM, DEMO_BOOL, DEMO_ENUM } demo_type_t;
 typedef enum { KIND_DEVICE, KIND_SENSOR, KIND_CONTEXT } demo_kind_t;
 // How a value is chosen when a scenario doesn't set it (fill_rules in the JSON).
 typedef enum {
-    FILL_NORMAL, FILL_PRESENCE, FILL_LIGHT, FILL_LOCK, FILL_CAR, FILL_OFF, FILL_BLINDS
+    FILL_NORMAL, FILL_PRESENCE, FILL_LIGHT, FILL_LOCK, FILL_CAR, FILL_OFF, FILL_BLINDS,
+    FILL_OCCUPANTS, FILL_ALARM, FILL_RAIN, FILL_UV, FILL_POWER, FILL_TIME
 } demo_fill_t;
 // Values computed from others in the same area (derive_rules in the JSON).
 typedef enum { DERIVE_NONE, DERIVE_PM1, DERIVE_PM10, DERIVE_LUX, DERIVE_DISTANCE } demo_derive_t;
@@ -49,7 +50,7 @@ typedef struct {
     float nmin, nmax;  // numbers: normal range; bool: nmin = chance of true
     const char *const *options;  // enum options, or bool labels {false, true}
     uint8_t n_options;
-    uint16_t normal_mask;  // enum: options that count as normal
+    uint16_t normal_mask;  // enum: options that count as normal; bool: bit 0 false, bit 1 true
 } demo_entity_t;
 
 typedef struct __attribute__((packed)) {
@@ -67,12 +68,38 @@ typedef struct {
     uint8_t n_sets;
 } demo_builtin_t;
 
+// One value an incident sets: for the whole house (EFF_SET: entity), or for each room it hits
+// (EFF_FIRST: the room it starts in; EFF_NEXT: the rooms it spreads to) by field name. Numbers
+// are random in [lo, hi], bools are lo, enums one of the options in opts.
+typedef enum { EFF_FIRST, EFF_NEXT, EFF_SET } demo_eff_scope_t;
+typedef struct {
+    uint8_t scope;   // demo_eff_scope_t
+    int16_t entity;  // EFF_SET only
+    const char *field;
+    float lo, hi;
+    uint16_t opts;
+} demo_effect_t;
+
+// What a buzzer roll is made of (incidents in the JSON): see demo_roll().
+typedef struct {
+    const char *key;
+    const char *label;   // "Fire", for the roll's name
+    const char *expect;  // the AI response a tester should look for
+    uint8_t group;
+    uint16_t origin, spread;  // area masks: where it can start, where it can spread to
+    uint8_t min_rooms, max_rooms;
+    const demo_effect_t *effects;
+    uint8_t n_effects;
+} demo_incident_t;
+
 extern const demo_area_t DEMO_AREAS[];
 extern const int DEMO_AREA_COUNT;
 extern const demo_entity_t DEMO_ENTITIES[];
 extern const int DEMO_ENTITY_COUNT;
 extern const demo_builtin_t DEMO_BUILTIN[];
 extern const int DEMO_BUILTIN_COUNT;
+extern const demo_incident_t DEMO_INCIDENTS[];
+extern const int DEMO_INCIDENT_COUNT;
 extern const char *const DEMO_GROUPS[];
 extern const char *const DEMO_GROUP_LABELS[];
 extern const int DEMO_GROUP_COUNT;
@@ -93,7 +120,16 @@ typedef struct {
     float min, max, nmin, nmax;
 } demo_limit_t;
 
-typedef enum { SPREAD_NORMAL, SPREAD_UNIFORM } demo_spread_t;
+// How a buzzer roll draws the house: incidents on a normal home, every value anywhere within
+// its caps (chaos), or random values, many of them well outside normal (random, the default).
+typedef enum { SPREAD_INCIDENT, SPREAD_UNIFORM, SPREAD_WILD } demo_spread_t;
+
+// What a roll turned out to be.
+typedef struct {
+    char name[DEMO_NAME_MAX + 1];      // "Fire: Kitchen, Living room + Storm"
+    char expect[DEMO_EXPECT_MAX + 1];  // the first incident's
+    int group;                         // the first incident's group; -1 for chaos
+} demo_roll_info_t;
 
 typedef struct {
     float v[DEMO_MAX_ENTITIES];
@@ -120,12 +156,17 @@ bool demo_value_check(int e, float v, char *msg, size_t len);
 // Every entity for scenario s: its own values, the rest filled by the fill rules, then the
 // derived values. Always the same result for the same scenario.
 void demo_fill_scenario(demo_values_t *out, const demo_scenario_t *s);
-// A random home within the caps. SPREAD_NORMAL: each entity follows the fill rules (normal
-// values) except with abnormal_pct % chance, when it takes any value within its caps.
-// SPREAD_UNIFORM: every entity anywhere within its caps. Derived values follow.
-void demo_roll(demo_values_t *out, uint32_t seed, demo_spread_t spread, uint8_t abnormal_pct);
+// A random home. SPREAD_INCIDENT: 1 to 3 incidents (a second one with extra_pct % chance, a
+// third with half that) on top of a normal home; each starts in one of its origin rooms and
+// spreads to a few others, and the rest of the house follows the fill rules. SPREAD_UNIFORM:
+// every entity anywhere within its caps. SPREAD_WILD: a normal home (time, who's home, who's
+// where), then each other value goes outside its normal range with extra_pct % chance: numbers
+// between the normal edge and the cap, alarms (smoke, leak, outage…) on, devices on or off,
+// options a non-normal one. Derived values follow. info may be NULL.
+void demo_roll(demo_values_t *out, uint32_t seed, demo_spread_t spread, uint8_t extra_pct,
+               demo_roll_info_t *info);
 
-// False for a number outside its normal range or an enum option that isn't normal.
+// False for a number outside its normal range, or an option or true/false that isn't normal.
 bool demo_is_normal(int e, float v);
 // The value as a JSON literal: number, true/false, or "option". Returns the length.
 int demo_json_value(int e, float v, char *buf, size_t len);

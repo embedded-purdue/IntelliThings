@@ -1,6 +1,7 @@
 #include "settings.h"
 
 #include <ctype.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -12,7 +13,10 @@
 static const char *TAG = "settings";
 
 #define NVS_NS "dm"
-#define BLOB_VERSION 2
+#define BLOB_VERSION 10
+// Versions 2 to 8 have (up to the fields added since, at the end) the same layout; later firmware only changed timing defaults (see
+// settings_init).
+#define BLOB_VERSION_OLDEST 2
 
 typedef struct {
     uint16_t version;
@@ -41,13 +45,14 @@ void settings_defaults(dm_settings_t *out)
     strlcpy(out->pin, CONFIG_DM_ADMIN_PIN, sizeof(out->pin));
     out->publish = true;
     out->loop = true;
-    out->interval_s = 90;
+    out->interval_s = 30;
     out->source = SRC_PRESETS;
     out->mix_pct = 30;
-    out->roll_ms = 4000;
-    out->hold_s = 30;
-    out->spread = SPREAD_NORMAL;
-    out->abnormal_pct = 15;
+    out->roll_ms = 1000;
+    out->hold_s = 15;
+    out->spread = SPREAD_WILD;
+    out->abnormal_pct = 30;
+    out->show_button = false;
 }
 
 void settings_init(void)
@@ -65,17 +70,63 @@ void settings_init(void)
     s_boots++;
     nvs_set_u32(h, "boots", s_boots);
     nvs_commit(h);
-    blob_t b;
+    // Defaults first: an older, shorter blob leaves the fields added since at their defaults.
+    blob_t b = {0};
+    settings_defaults(&b.s);
     size_t len = sizeof(b);
     if (nvs_get_blob(h, "cfg", &b, &len) == ESP_OK) {
         char msg[96];
-        if (len != sizeof(b) || b.version != BLOB_VERSION || b.size != sizeof(dm_settings_t)) {
+        // Settings still at an old default move to the new one; values someone set stay.
+        bool migrate = b.version >= BLOB_VERSION_OLDEST && b.version < BLOB_VERSION &&
+                       b.size <= sizeof(dm_settings_t) && len == offsetof(blob_t, s) + b.size;
+        if (migrate) {
+            if (b.version < 3) {
+                // v1.3.0: a step every 30 s (was 90) and a 15 s lock after each change (was 30).
+                if (b.s.interval_s == 90) {
+                    b.s.interval_s = 30;
+                }
+                if (b.s.hold_s == 30) {
+                    b.s.hold_s = 15;
+                }
+            }
+            // v1.3.4: a 1 s roll. Earlier defaults: 4 s (up to v1.3.0, blob < 4), 2 s (blob 4
+            // and 6); blob 5 already had 1 s.
+            if ((b.version < 4 && b.s.roll_ms == 4000) ||
+                ((b.version == 4 || b.version == 6) && b.s.roll_ms == 2000)) {
+                b.s.roll_ms = 1000;
+            }
+            // v1.4.0: rolls are made of incidents; abnormal_pct is now the chance of a second
+            // incident (default 35, was 15 % abnormal values).
+            if (b.version < 8) {
+                b.s.spread = SPREAD_INCIDENT;
+                if (b.s.abnormal_pct == 15) {
+                    b.s.abnormal_pct = 35;
+                }
+            }
+            if (b.version < 10) {
+                // v1.8.0: buzzer rolls are random values again, wide ranges, 30 % of them abnormal.
+                b.s.spread = SPREAD_WILD;
+                b.s.abnormal_pct = 30;
+            }
+            if (b.version < 9) {
+                b.s.show_button = false;  // v1.6.0: the on-screen button is hidden by default
+            }
+            ESP_LOGI(TAG, "Saved settings v%u: timing defaults updated", b.version);
+            b.version = BLOB_VERSION;
+            b.size = sizeof(dm_settings_t);
+        }
+        if (b.version != BLOB_VERSION || b.size != sizeof(dm_settings_t) ||
+            (!migrate && len != sizeof(b))) {
             ESP_LOGW(TAG, "Saved settings are from another firmware layout; using the defaults");
         } else if (!settings_validate(&b.s, msg, sizeof(msg))) {
             ESP_LOGW(TAG, "Saved settings ignored (%s); using the defaults", msg);
         } else {
             s_cur = b.s;
             ESP_LOGI(TAG, "Loaded saved settings");
+            if (migrate) {
+                nvs_set_blob(h, "cfg", &b, sizeof(b));  // migrate once
+                nvs_commit(h);
+            }
         }
     }
     nvs_get_u32(h, "presses", &s_presses);
@@ -153,8 +204,8 @@ bool settings_validate(const dm_settings_t *s, char *msg, size_t len)
         snprintf(msg, len, "PIN: 1..%d characters, no spaces", SET_PIN_MAX);
         return false;
     }
-    if (s->theme > 1 || s->source > SRC_MIX || s->spread > SPREAD_UNIFORM) {
-        snprintf(msg, len, "unknown theme, loop source or spread");
+    if (s->theme > 1 || s->source > SRC_MIX || s->spread > SPREAD_WILD) {
+        snprintf(msg, len, "unknown theme, loop source or roll style");
         return false;
     }
     if (s->interval_s < 10 || s->interval_s > 3600) {
@@ -166,7 +217,7 @@ bool settings_validate(const dm_settings_t *s, char *msg, size_t len)
         return false;
     }
     if (s->hold_s > 3600) {
-        snprintf(msg, len, "hold after a roll must be 0..3600 s");
+        snprintf(msg, len, "buzzer lock after a change must be 0..3600 s");
         return false;
     }
     if (s->mix_pct > 100 || s->abnormal_pct > 100) {

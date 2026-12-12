@@ -38,8 +38,12 @@ typedef struct {
     uint8_t mix_pct;
     uint16_t roll_ms;
     uint16_t hold_s;
-    uint8_t spread;  // demo_spread_t
+    uint8_t spread;        // demo_spread_t: random (default), incident or chaos rolls
+    // Roll intensity: random rolls, the share of values pushed out of normal; incident rolls,
+    // the chance of a second incident (a third: half that).
     uint8_t abnormal_pct;
+    // Demo page, v1.6.0 (kept last so older saved settings still load)
+    bool show_button;  // the on-screen buzzer button; off by default (the real buzzer is enough)
 } dm_settings_t;
 
 void settings_init(void);  // after nvs_flash_init() and demo_home_init()

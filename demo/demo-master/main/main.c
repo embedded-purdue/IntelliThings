@@ -8,6 +8,7 @@
 #include "engine.h"
 #include "esp_app_desc.h"
 #include "esp_event.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "event_log.h"
@@ -61,4 +62,6 @@ void app_main(void)
     engine_init();
     button_init(on_press);
     wifi_manager_start(on_ip);
+    ESP_LOGI(TAG, "Free heap %u bytes (largest block %u)", (unsigned)esp_get_free_heap_size(),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
 }

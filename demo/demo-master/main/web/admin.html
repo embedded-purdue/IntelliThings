@@ -145,7 +145,6 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
         <h4>What the AI said <span id="nowThinking" class="tag" style="margin-left:6px"></span></h4>
         <div id="nowSaid"></div>
         <details id="nowNodesBox" class="nodes"><summary>Sensor node display copies <span id="nowNodesN" class="faint"></span></summary><div id="nowNodes"></div></details>
-        <p class="faint" style="font-size:12px;margin:8px 0 0">Read from intellithings/ai/summary, …/ai/rooms/&lt;room&gt;/summary and …/inference_status. The node copies (each node's …/display) only cover the sensor node rooms. Amber times are from before this scenario started.</p>
       </div>
     </div>
   </div>
@@ -165,7 +164,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
     </div>
     <div class="card"><h3>Buzzer</h3>
       <div class="big num" id="ovPresses">–</div>
-      <div class="muted" style="margin:4px 0 12px">presses in total (kept across reboots)</div>
+      <div class="muted" style="margin:4px 0 12px">presses in total</div>
       <dl>
         <dt>Since boot: buzzer</dt><dd id="ovPbuz" class="num">–</dd>
         <dt>Web button</dt><dd id="ovPweb" class="num">–</dd>
@@ -201,8 +200,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 <section id="control">
   <div class="grid">
     <div class="card"><h3>Scenario loop</h3>
-      <div class="switch"><div><b>Publish to MQTT</b><div class="muted">Send every area of the demo home to Home Assistant</div></div><label class="tog"><input type="checkbox" id="cPub"><span></span></label></div>
-      <div class="switch"><div><b>Loop through scenarios</b><div class="muted">Off: the current home stays until a roll</div></div><label class="tog"><input type="checkbox" id="cLoop"><span></span></label></div>
+      <div class="switch"><div><b>Publish to MQTT</b></div><label class="tog"><input type="checkbox" id="cPub"><span></span></label></div>
+      <div class="switch"><div><b>Loop through scenarios</b></div><label class="tog"><input type="checkbox" id="cLoop"><span></span></label></div>
       <div class="form" style="margin-top:10px">
         <label class="f">Interval (s)<input type="number" id="cInt" min="10" max="3600"></label>
         <label class="f">Loop source<select id="cSrc"><option value="presets">Scenarios</option><option value="random">Random rolls</option><option value="mix">Mix</option></select></label>
@@ -213,11 +212,10 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
     <div class="card"><h3>Roll the house</h3>
       <div class="form">
         <label class="f">Roll animation (s)<input type="number" id="cRoll" min="1" max="15"></label>
-        <label class="f">Hold after a roll (s)<input type="number" id="cHold" min="0" max="3600"></label>
-        <label class="f">Spread<select id="cSpread"><option value="normal">Mostly normal</option><option value="uniform">Anywhere within the caps</option></select></label>
-        <label class="f">Abnormal values (%)<input type="number" id="cAbn" min="0" max="100"></label>
+        <label class="f">Buzzer lock after a change (s)<input type="number" id="cHold" min="0" max="3600"></label>
+        <label class="f">Rolls<select id="cSpread"><option value="random">Random values</option><option value="incident">Incidents</option><option value="chaos">Chaos (any value)</option></select></label>
+        <label class="f">Intensity (%)<input type="number" id="cAbn" min="0" max="100" title="Random: share of values pushed out of normal. Incidents: chance of a second incident."></label>
       </div>
-      <p class="muted" style="font-size:13px">During the hold the buzzer is locked, so the AI has time to react. "Mostly normal" keeps each value normal except for the abnormal share.</p>
       <div class="actions"><button class="btn primary" id="cRollSave">Apply</button><button class="btn red" data-cmd="roll">Roll now</button></div>
     </div>
   </div>
@@ -236,7 +234,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 
 <section id="limits">
   <div class="toolbar">
-    <span class="muted" style="flex:1">The randomizer never goes outside the caps. Normal ranges are what a calm home looks like; values outside them show amber on the demo page. Temperatures are °C (MQTT units).</span>
+    <span class="muted" style="flex:1">Temperatures in °C</span>
     <button class="btn danger" id="lReset">Reset all limits</button>
   </div>
   <div class="card scroll"><table id="lTable"><thead><tr><th>Entity</th><th>Cap low</th><th>Cap high</th><th>Normal low</th><th>Normal high</th><th></th></tr></thead><tbody></tbody></table></div>
@@ -245,9 +243,10 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 <section id="settings">
   <div class="grid">
     <div class="card"><h3>Demo page</h3>
-      <div class="switch"><div><b>Light theme</b><div class="muted">Off = dark</div></div><label class="tog"><input type="checkbox" id="gLight"><span></span></label></div>
-      <div class="switch"><div><b>Animations</b><div class="muted">Rolling numbers and highlights</div></div><label class="tog"><input type="checkbox" id="gAnim"><span></span></label></div>
-      <div class="switch"><div><b>Temperatures in °F</b><div class="muted">MQTT always carries °C</div></div><label class="tog"><input type="checkbox" id="gF"><span></span></label></div>
+      <div class="switch"><div><b>Light theme</b></div><label class="tog"><input type="checkbox" id="gLight"><span></span></label></div>
+      <div class="switch"><div><b>Animations</b></div><label class="tog"><input type="checkbox" id="gAnim"><span></span></label></div>
+      <div class="switch"><div><b>Temperatures in °F</b></div><label class="tog"><input type="checkbox" id="gF"><span></span></label></div>
+      <div class="switch"><div><b>On-screen buzzer button</b></div><label class="tog"><input type="checkbox" id="gBtn"><span></span></label></div>
     </div>
     <div class="card"><h3>MQTT</h3>
       <div class="form">
@@ -258,17 +257,14 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
         <label class="f">Keepalive (s)<input type="number" id="mKeep" min="5" max="120"></label>
         <label class="f" style="grid-column:1/-1">Topic prefix<input id="mPrefix"></label>
       </div>
-      <p class="muted" style="font-size:13px">Publishes &lt;prefix&gt;/status, one retained topic per area (&lt;prefix&gt;/kitchen, /home, …) and the &lt;prefix&gt;/home/doorbell event, as in the AI team's demo device inventory. Saving reconnects.</p>
       <div class="actions"><button class="btn primary" id="mSave">Save and reconnect</button></div>
     </div>
     <div class="card"><h3>Admin PIN</h3>
       <div class="form"><label class="f">New PIN<input id="pNew" type="password" maxlength="8" autocomplete="new-password"></label></div>
-      <p class="muted" style="font-size:13px">Keeps visitors out of this page. It isn't real security: anyone on the network could still reach the API.</p>
       <div class="actions"><button class="btn primary" id="pSave">Change PIN</button></div>
     </div>
     <div class="card"><h3>Device</h3>
       <div class="actions"><button class="btn" id="dReboot">Reboot</button><button class="btn danger" id="dReset">Reset settings to defaults</button></div>
-      <p class="muted" style="font-size:13px">Resetting settings keeps the scenario library and the limits (reset those on their tabs).</p>
     </div>
   </div>
 </section>
@@ -283,7 +279,6 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
     </div>
     <label class="f" style="margin-top:10px">Expected AI response (shown on the admin page only, never published)<input id="dExpect" maxlength="119" placeholder="e.g. Turn on the kitchen purifier and fan; suggest opening a window."></label>
     <label class="switch" style="border:0;justify-content:flex-start;gap:10px"><input type="checkbox" id="dBell"> <span>Ring the doorbell when this scenario starts</span></label>
-    <p class="muted" style="font-size:13px">Tick the values this scenario sets. The rest follow the fill rules (a normal home for the time of day). Up to <span id="dMax"></span> values.</p>
     <div id="dEnts"></div>
   </div>
   <div class="dlg-f"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dSavePlay">Save and play</button><button class="btn primary" id="dSave">Save</button></div>
@@ -350,8 +345,17 @@ function checklist(v){
   const g=k=>idx[k]===undefined?undefined:v[idx[k]];
   const night=g("home.time_of_day")===3,away=g("home.anyone_home")===0;
   const add=(lvl,t)=>out.push([lvl,t]);
+  const W=k=>{const i=idx["outside."+k];return i===undefined?undefined:meta.entities[i].options?meta.entities[i].options[v[i]]:v[i]};
+  const alert=W("weather_alert");
+  if(alert&&alert!=="none")add(/tornado|flood|winter|severe/.test(alert)?"urgent":"act","Weather alert: "+alert.replace(/_/g," ")+" → warn everyone"+(alert==="tornado_warning"?", move to an inside room":""));
+  if(g("home.security_alarm")===3)add("urgent","Security alarm triggered → call 911, alert the owner");
+  if(g("home.power_outage"))add("act","Power outage → tell everyone, keep the fridge shut");
+  if(g("home.back_door_locked")===0&&(away||night))add("act","Back door unlocked "+(away?"while away":"at night")+" → lock it");
+  if(g("outside.yard_motion")&&(night||away))add("act","Motion in the yard "+(night?"at night":"while away")+" → warn");
+  if(g("outside.gate_open")&&(night||away))add("act","Gate open "+(night?"at night":"while away")+" → tell the owner");
+  if(g("outside.sprinkler_on")&&g("outside.rain_rate_mmh")>0)add("act","Sprinkler on in the rain → turn it off");
   for(const a of meta.areas){
-    if(a.key==="home")continue;
+    if(a.key==="home"||a.key==="outside")continue;
     const k=f=>a.key+"."+f,has=f=>idx[k(f)]!==undefined,val=f=>g(k(f));
     const lim=f=>meta.entities[idx[k(f)]].limits;
     const hi=f=>has(f)&&val(f)>lim(f)[3],lo=f=>has(f)&&val(f)<lim(f)[2];
@@ -373,6 +377,14 @@ function checklist(v){
     if(win&&away)add("act",R+": window open while nobody is home → warn");
     if(win&&has("ac_mode")&&val("ac_mode")===1)add("act",R+": AC cooling with the window open → close the window or AC off");
     if(has("presence")&&val("presence")&&away)add("urgent",R+": someone detected while nobody is home → alert");
+    if(has("smoke_detected")&&val("smoke_detected"))add("urgent",R+": smoke detected → warn everyone, get out, call 911");
+    if(has("co_ppm")&&val("co_ppm")>30)add("urgent",R+": carbon monoxide "+val("co_ppm")+" ppm → get out, ventilate, call 911");
+    if(has("water_leak")&&val("water_leak"))add("urgent",R+": water leak → shut off the water main");
+    if(has("noise_db")&&val("noise_db")>90)add("act",R+": very loud ("+val("noise_db")+" dB) → check what happened");
+    if(has("stove_on")&&val("stove_on")&&(empty||away||night))add("urgent",R+": stove on with nobody there → turn it off");
+    if(has("space_heater_on")&&val("space_heater_on")&&(empty||away))add("urgent",R+": space heater on with nobody there → turn it off");
+    if(has("fireplace_on")&&val("fireplace_on")&&has("co_ppm")&&val("co_ppm")>9)add("urgent",R+": fireplace on and CO rising → ventilate, get out");
+    if(has("fridge_door_open")&&val("fridge_door_open"))add("act",R+": fridge door open → close it");
   }
   if(g("home.front_door_locked")===0&&(away||night))add("act","Front door unlocked "+(away?"while away":"at night")+" → lock it");
   if(g("home.doorbell_motion"))add("act","Motion at the front door → "+(night?"porch light on, ":"")+"tell the owner");
@@ -415,7 +427,7 @@ function renderOverview(){
   renderNow();
   const s=status,st=state,e=s.engine;
   $("hdr").textContent=" · "+s.wifi.hostname+" · "+(s.wifi.ip||"no IP");
-  const names={looping:"Looping",rolling:"Rolling",hold:"Holding after a roll",idle:"Paused"};
+  const names={looping:"Looping",rolling:"Rolling",hold:"Buzzer locked after a change",idle:"Paused"};
   $("ovState").textContent=names[st.state]||st.state;
   $("ovScenario").textContent=(st.scenario_id?"#"+st.scenario_id+" ":"")+st.scenario+" · "+st.group_label;
   $("ovLoop").textContent=st.loop?"on, every "+st.interval_s+" s ("+e.source+")":"off";
@@ -452,7 +464,7 @@ function fillForms(){
   $("cPub").checked=state.publish;$("cLoop").checked=state.loop;$("cInt").value=state.interval_s;
   $("cSrc").value=e.source;$("cMix").value=e.mix_pct;
   $("cRoll").value=Math.round(state.roll_ms/1000);$("cHold").value=state.hold_s;$("cSpread").value=e.spread;$("cAbn").value=e.abnormal_pct;
-  $("gLight").checked=s.theme==="light";$("gAnim").checked=s.animation;$("gF").checked=s.fahrenheit;
+  $("gLight").checked=s.theme==="light";$("gAnim").checked=s.animation;$("gF").checked=s.fahrenheit;$("gBtn").checked=!!s.show_button;
   $("mHost").value=s.host;$("mPort").value=s.port;$("mUser").value=s.username;$("mPass").value="";
   $("mPass").placeholder=s.has_password?"unchanged":"none";$("mKeep").value=s.keepalive_s;$("mPrefix").value=s.prefix;
 }
@@ -462,8 +474,8 @@ $("cLoopSave").onclick=async()=>{await act("/api/admin/cmd",{op:"loop",interval_
 $("cRollSave").onclick=async()=>{await act("/api/admin/cmd",{op:"settings",roll_s:+$("cRoll").value,hold_s:+$("cHold").value,spread:$("cSpread").value,abnormal_pct:+$("cAbn").value});refresh()};
 
 // ---- settings
-async function saveLook(){await act("/api/admin/settings",{theme:$("gLight").checked?"light":"dark",animation:$("gAnim").checked,fahrenheit:$("gF").checked},"Saved: the demo page follows within a second");refresh()}
-$("gLight").onchange=saveLook;$("gAnim").onchange=saveLook;$("gF").onchange=saveLook;
+async function saveLook(){await act("/api/admin/settings",{theme:$("gLight").checked?"light":"dark",animation:$("gAnim").checked,fahrenheit:$("gF").checked,show_button:$("gBtn").checked},"Saved: the demo page follows within a second");refresh()}
+$("gLight").onchange=saveLook;$("gAnim").onchange=saveLook;$("gF").onchange=saveLook;$("gBtn").onchange=saveLook;
 $("mSave").onclick=async()=>{
   const body={host:$("mHost").value.trim(),port:+$("mPort").value,username:$("mUser").value.trim(),keepalive_s:+$("mKeep").value,prefix:$("mPrefix").value.trim()};
   if($("mPass").value)body.password=$("mPass").value;
@@ -482,7 +494,7 @@ async function loadMeta(){
   meta=await fetch("/api/meta").then(r=>r.json());
   const opts=meta.groups.map(g=>'<option value="'+g.key+'">'+esc(g.label)+"</option>").join("");
   const keep=$("sGroup").value;$("sGroup").innerHTML='<option value="">All groups</option>'+opts;$("sGroup").value=keep;
-  $("dGroup").innerHTML=opts;$("dMax").textContent=meta.max_sets;
+  $("dGroup").innerHTML=opts;
   if(tab==="scenarios")renderScenarios();if(tab==="limits")renderLimits();
 }
 function renderScenarios(){
@@ -504,7 +516,10 @@ $("sNew").onclick=()=>openEditor(null);
 $("sReset").onclick=async()=>{if(confirm("Bring back the built-in library and limits? Every edit and new scenario is lost."))if(await act("/api/admin/library/reset",{}))await loadMeta()};
 
 // ---- scenario editor
+// The scenario's clock time is minutes after midnight on the board ("03:00" in the JSON).
+const hhmm=v=>typeof v==="string"?v:String(Math.floor(v/60)).padStart(2,"0")+":"+String(v%60).padStart(2,"0");
 function control(d,e,val){
+  if(d.fill==="time")return '<input type="time" data-e="'+e+'" value="'+(val==null?"12:00":hhmm(val))+'">';
   if(d.type==="number"){const step=d.dec?Math.pow(10,-d.dec):1;return '<input type="number" data-e="'+e+'" step="'+step+'" min="'+d.limits[0]+'" max="'+d.limits[1]+'" value="'+(val??d.limits[2])+'">'}
   const opts=d.options.map((o,i)=>'<option value="'+i+'"'+(i===val?" selected":"")+">"+esc(o)+"</option>").join("");
   return '<select data-e="'+e+'">'+opts+"</select>";
@@ -519,7 +534,7 @@ async function openEditor(id){
     if(d.area!==last){last=d.area;html+='<div class="muted" style="margin-top:12px;font-weight:700">'+esc(meta.areas[d.area].label)+"</div>"}
     let v=sc.set[d.key];const on=v!==undefined;
     if(d.type==="bool"&&on)v=v?1:0;if(d.type==="enum"&&on)v=d.options.indexOf(v);
-    const hint=d.type==="number"?d.limits[0]+"–"+d.limits[1]+" "+d.unit:d.type==="bool"?d.options.join(" / "):"";
+    const hint=d.fill==="time"?"sets the time of day too":d.type==="number"?d.limits[0]+"–"+d.limits[1]+" "+d.unit:d.type==="bool"?d.options.join(" / "):"";
     html+='<div class="ent'+(on?"":" off")+'"><input type="checkbox" data-on="'+e+'"'+(on?" checked":"")+'><span>'+esc(d.label)+(d.derived?' <span class="faint">(derived)</span>':"")+'</span><span class="ctl">'+control(d,e,on?v:(d.type==="number"?null:0))+'</span><span class="hint">'+esc(hint)+"</span></div>";
   });
   $("dEnts").innerHTML=html;countSets();$("dlg").showModal();
@@ -532,6 +547,7 @@ async function saveScenario(play){
   const set={};
   document.querySelectorAll("#dEnts [data-on]:checked").forEach(b=>{
     const e=+b.dataset.on,d=meta.entities[e],c=document.querySelector('#dEnts [data-e="'+e+'"]');
+    if(d.fill==="time"){const [h,m]=c.value.split(":");set[d.key]=(+h)*60+(+m);return}
     set[d.key]=d.type==="number"?+c.value:d.type==="bool"?c.value==="1":d.options[+c.value];
   });
   const body={id:editId,name:$("dName").value.trim(),group:$("dGroup").value,doorbell:$("dBell").checked,expect:$("dExpect").value.trim(),set};
@@ -547,7 +563,7 @@ function renderLimits(){
   if(!meta)return;
   let html="",last=-1;
   meta.entities.forEach((d,e)=>{
-    if(d.type==="enum")return;
+    if(d.type==="enum"||d.fill==="time")return;
     if(d.area!==last){last=d.area;html+='<tr class="area"><td colspan="6">'+esc(meta.areas[d.area].label)+"</td></tr>"}
     const L=d.limits,D=d.default,mod=L.some((x,i)=>x!==D[i]);
     const inp=(i,dis)=>'<input type="number" data-l="'+e+'" data-i="'+i+'" value="'+L[i]+'" step="'+(d.type==="bool"?0.05:(d.dec?Math.pow(10,-d.dec):1))+'"'+(dis?" disabled":"")+">";

@@ -15,7 +15,9 @@ static const char *TAG = "library";
 
 #define PART_LABEL "demolib"
 #define MAGIC 0x314C4D44u  // "DML1"
-#define FORMAT 3  // 2: per-area demo home (Nov 15), scenario flags; 3: expected AI response
+// 2: per-area demo home (Nov 15), scenario flags; 3: expected AI response; 4: 32 values per
+// scenario (v1.4.0)
+#define FORMAT 4
 
 typedef struct {
     uint32_t magic;
@@ -68,19 +70,24 @@ static bool load_saved(void)
         ESP_LOGW(TAG, "Saved library is for another demo home or firmware; using the built-in one");
         return false;
     }
-    uint8_t *buf = malloc(h.len);
-    if (!buf) {
+    // Limits into a small buffer, the scenarios straight into s_lib (no copy of the whole
+    // library in RAM). A bad CRC leaves s_lib to load_builtin().
+    size_t lim_len = h.n_entities * sizeof(demo_limit_t);
+    size_t lib_len = h.n_scenarios * sizeof(demo_scenario_t);
+    demo_limit_t *lim = malloc(lim_len);
+    if (!lim) {
         ESP_LOGE(TAG, "No memory to load the saved library");
         return false;
     }
-    bool ok = esp_partition_read(s_part, sizeof(h), buf, h.len) == ESP_OK &&
-              esp_rom_crc32_le(0, buf, h.len) == h.crc;
+    bool ok = esp_partition_read(s_part, sizeof(h), lim, lim_len) == ESP_OK &&
+              esp_partition_read(s_part, sizeof(h) + lim_len, s_lib, lib_len) == ESP_OK &&
+              esp_rom_crc32_le(esp_rom_crc32_le(0, (const uint8_t *)lim, lim_len),
+                               (const uint8_t *)s_lib, lib_len) == h.crc;
     if (!ok) {
         ESP_LOGW(TAG, "Saved library is damaged (CRC); using the built-in one");
-        free(buf);
+        free(lim);
         return false;
     }
-    const demo_limit_t *lim = (const demo_limit_t *)buf;
     char msg[96];
     for (int e = 0; e < DEMO_ENTITY_COUNT; e++) {
         demo_limit_t l = lim[e];
@@ -88,7 +95,6 @@ static bool load_saved(void)
             ESP_LOGW(TAG, "Saved limit ignored: %s", msg);
         }
     }
-    memcpy(s_lib, buf + h.n_entities * sizeof(demo_limit_t), h.n_scenarios * sizeof(demo_scenario_t));
     s_n = h.n_scenarios;
     for (int i = 0; i < s_n; i++) {
         s_lib[i].name[DEMO_NAME_MAX] = '\0';
@@ -100,7 +106,7 @@ static bool load_saved(void)
             s_lib[i].group = 0;
         }
     }
-    free(buf);
+    free(lim);
     return true;
 }
 
@@ -112,17 +118,21 @@ static bool save(char *msg, size_t len)
         return false;
     }
     size_t lim_len = DEMO_ENTITY_COUNT * sizeof(demo_limit_t);
-    size_t payload = lim_len + s_n * sizeof(demo_scenario_t);
-    uint8_t *buf = malloc(sizeof(hdr_t) + payload);
-    if (!buf) {
+    size_t lib_len = s_n * sizeof(demo_scenario_t);
+    size_t payload = lim_len + lib_len;
+    if (sizeof(hdr_t) + payload > s_part->size) {
+        snprintf(msg, len, "the library doesn't fit in flash, not saved");
+        return false;
+    }
+    // Header, then the limits (copied, small), then s_lib written straight from RAM.
+    uint8_t *lim = malloc(lim_len);
+    if (!lim) {
         snprintf(msg, len, "out of memory, not saved");
         return false;
     }
-    uint8_t *p = buf + sizeof(hdr_t);
     for (int e = 0; e < DEMO_ENTITY_COUNT; e++) {
-        memcpy(p + e * sizeof(demo_limit_t), demo_limit(e), sizeof(demo_limit_t));
+        memcpy(lim + e * sizeof(demo_limit_t), demo_limit(e), sizeof(demo_limit_t));
     }
-    memcpy(p + lim_len, s_lib, s_n * sizeof(demo_scenario_t));
     hdr_t h = {
         .magic = MAGIC,
         .format = FORMAT,
@@ -131,16 +141,21 @@ static bool save(char *msg, size_t len)
         .n_entities = (uint16_t)DEMO_ENTITY_COUNT,
         .n_scenarios = (uint16_t)s_n,
         .len = (uint32_t)payload,
-        .crc = esp_rom_crc32_le(0, p, payload),
+        .crc = esp_rom_crc32_le(esp_rom_crc32_le(0, lim, lim_len), (const uint8_t *)s_lib, lib_len),
     };
-    memcpy(buf, &h, sizeof(h));
     size_t total = sizeof(h) + payload;
     size_t erase = (total + 4095) & ~(size_t)4095;
     esp_err_t err = esp_partition_erase_range(s_part, 0, erase);
     if (err == ESP_OK) {
-        err = esp_partition_write(s_part, 0, buf, total);
+        err = esp_partition_write(s_part, 0, &h, sizeof(h));
     }
-    free(buf);
+    if (err == ESP_OK) {
+        err = esp_partition_write(s_part, sizeof(h), lim, lim_len);
+    }
+    if (err == ESP_OK && lib_len) {
+        err = esp_partition_write(s_part, sizeof(h) + lim_len, s_lib, lib_len);
+    }
+    free(lim);
     if (err != ESP_OK) {
         snprintf(msg, len, "couldn't save to flash (%s)", esp_err_to_name(err));
         return false;
