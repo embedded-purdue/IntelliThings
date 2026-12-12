@@ -13,7 +13,7 @@ from copy import deepcopy
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 
-ShortSummary = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+RoomSummary = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=130)]
 
 
 RoomKey = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
@@ -23,7 +23,7 @@ class Recommendation(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     summary: str = Field(min_length=1, max_length=255)
-    room_summaries: dict[RoomKey, ShortSummary]
+    room_summaries: dict[RoomKey, RoomSummary]
 
 
 def response_schema(room_keys):

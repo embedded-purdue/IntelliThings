@@ -120,7 +120,7 @@ sensors move into their own task, keep the bus in that one task, or use an
   (alert, night, away, boot, toast, action chips, "thinking") is an **open discussion** with
   @rakkicow.
 - **AI message length:** still to be **tested on the real display**. The pipeline sends room
-  messages of at most 60 characters today.
+  messages of at most 130 characters today.
 - **Units:** MQTT carries °C. The display's `units` VP (`0x1030`) selects °F/°C on screen.
 
 ---

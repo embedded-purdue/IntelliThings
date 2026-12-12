@@ -1,0 +1,80 @@
+@font-face { font-family: 'Space Grotesk'; src: url('SpaceGrotesk.ttf') format('truetype'); font-weight: 300 700; font-display: swap; }
+.intellithings-overlay {
+  --page:#0c0c0c; --surface:#141414; --raised:#1c1c1c; --border:#292929;
+  --text:#fff; --secondary:#a3a3a3; --muted:#737373; --space:8px; --radius:6px;
+  font-family:'Space Grotesk',sans-serif; font-variant-numeric:tabular-nums;
+  color:var(--text); font-size:12px; font-weight:400;
+}
+.intellithings-overlay[data-demo-docked] { will-change:translate; }
+.intellithings-overlay .demo-native-collapsed,
+.intellithings-overlay .css-lq8mad[data-inactive=true] { display:none !important; }
+.intellithings-overlay .demo-compact {
+  box-sizing:border-box; width:var(--demo-dock-width,240px); max-width:calc(100vw - 32px);
+  display:flex; flex-direction:column; align-items:stretch; gap:8px; padding:16px;
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+  box-shadow:none; color:var(--text); font:inherit; text-align:left; line-height:1.4;
+  cursor:pointer; overflow-wrap:anywhere;
+}
+.intellithings-overlay .demo-compact[hidden] { display:none; }
+.intellithings-overlay .demo-compact:hover { background:var(--raised); border-color:var(--secondary); }
+.intellithings-overlay .demo-compact:focus-visible { outline:2px solid var(--text); outline-offset:3px; }
+.intellithings-overlay .demo-title { font-size:14px; font-weight:500; letter-spacing:-.01em; }
+.intellithings-overlay .demo-occupancy { color:var(--secondary); font-size:11px; }
+.intellithings-overlay .demo-occupancy::before { content:'●'; font-size:8px; margin-right:4px; }
+.intellithings-overlay .demo-readings { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.intellithings-overlay .demo-reading { display:flex; flex-direction:column; gap:4px; }
+.intellithings-overlay .demo-label { color:var(--secondary); font-size:11px; }
+.intellithings-overlay .demo-value { font-size:22px; font-weight:600; white-space:nowrap; }
+.intellithings-overlay .demo-unit { color:var(--secondary); font-size:12px; font-weight:400; margin-left:4px; }
+.intellithings-overlay .demo-details-hint { border-top:1px solid var(--border); padding-top:8px; font-size:11px; color:var(--secondary); }
+.intellithings-overlay .demo-summary { color:var(--secondary); font-size:12px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.intellithings-overlay .demo-status { font-size:12px; }
+.intellithings-overlay .demo-freshness { font-size:11px; color:var(--secondary); }
+.intellithings-overlay .demo-compact[data-priority=attention] .demo-request { color:#e8b86d; }
+/* Native expanded inspectors retain their own structure and controls. */
+.intellithings-overlay[data-demo-docked] > :not(.demo-compact):not(.css-lq8mad) {
+  max-width:calc(100vw - 36px); font-family:'Space Grotesk',sans-serif;
+}
+.intellithings-overlay.demo-callout-layer { position:fixed; inset:0; pointer-events:none; z-index:1000000; }
+.intellithings-overlay .demo-callout-lines { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; }
+.intellithings-overlay .demo-callout-lines path { fill:none; stroke:var(--muted); stroke-width:1; opacity:.65; }
+.intellithings-overlay .demo-callout-lines circle { fill:var(--secondary); stroke:var(--page); stroke-width:1.5; }
+.intellithings-overlay .demo-callout-lines [data-alert=attention] path { stroke:#e8b86d; opacity:.85; }
+.intellithings-overlay .demo-callout-lines [data-alert=attention] circle { fill:#e8b86d; }
+.intellithings-overlay .demo-callout-lines .demo-line-highlight path { stroke-width:2; opacity:1; }
+.intellithings-overlay .demo-callout-scroll { position:fixed; width:14px; overflow-y:auto; overflow-x:hidden; pointer-events:auto; scrollbar-width:thin; scrollbar-color:var(--muted) var(--surface); }
+.intellithings-overlay .demo-callout-scroll > div { width:1px; }
+.intellithings-overlay .demo-callout-scroll:focus-visible { outline:2px solid var(--text); border-radius:4px; }
+/* Requests are explicit intent records; colour never implies execution. */
+.intellithings-overlay .demo-compact[data-priority=request] { border-left:3px solid #60a5fa; }
+.intellithings-overlay .demo-compact[data-priority=attention] { border-left:3px solid #e8b86d; }
+.intellithings-overlay .demo-compact[data-priority] .demo-title { display:flex; align-items:baseline; gap:8px; }
+.intellithings-overlay .demo-state-icon { font-size:16px; font-weight:600; }
+.intellithings-overlay [data-priority=request] .demo-state-icon { color:#60a5fa; }
+.intellithings-overlay [data-priority=attention] .demo-state-icon { color:#e8b86d; }
+.intellithings-overlay .demo-callout-lines [data-alert=request] path { stroke:#60a5fa; stroke-width:1.8; opacity:.9; }
+
+/* Measurements and the whole-home assessment live on HA; Zircon shows actions. */
+.demo-overview-hidden { display:none !important; }
+.intellithings-overlay .demo-brand { position:absolute; left:18px; top:56px;
+  display:flex; flex-direction:column; gap:8px; padding:12px 16px;
+  background:var(--surface); border:1px solid var(--border); border-radius:6px; }
+.intellithings-overlay .demo-brand img { display:block; width:192px; height:auto; }
+.intellithings-overlay .demo-action-room { font-size:11px; color:var(--secondary); }
+.intellithings-overlay .demo-request { line-height:1.6; }
+@media(max-width:600px) {
+  .intellithings-overlay .demo-brand { top:88px; padding:8px 12px; }
+  .intellithings-overlay .demo-brand img { width:152px; }
+}
+
+.intellithings-overlay .demo-action-line { display:flex; align-items:flex-start; gap:8px; }
+.intellithings-overlay .demo-action-icon { width:22px; height:22px; flex:0 0 22px; filter:invert(1); opacity:.85; }
+
+/* Independent docks prevent projection/translation feedback in native Html labels. */
+.intellithings-overlay .demo-card-dock { position:absolute; left:0; top:0; width:var(--demo-dock-width,240px); pointer-events:auto; will-change:transform; }
+.intellithings-overlay .demo-card-dock[hidden] { display:none; }
+.intellithings-overlay .demo-card-exit { pointer-events:none; }
+
+
+.intellithings-overlay .demo-action-copy { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.intellithings-overlay .demo-action-reason { font-size:11px; color:var(--secondary); line-height:1.45; overflow-wrap:anywhere; }

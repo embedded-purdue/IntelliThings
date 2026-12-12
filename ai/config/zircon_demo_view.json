@@ -1,0 +1,67 @@
+{
+  "id": "intellithings-demo-overview",
+  "projectId": "QVlZelQ8Xb7m",
+  "type": "view-profile",
+  "data": {
+    "info": {
+      "name": "Home activity",
+      "status": "normal",
+      "createTime": "2026-12-06T19:32:00Z",
+      "updateTime": "2026-12-06T19:32:00Z"
+    },
+    "entries": {
+      "page.theme": {
+        "value": "dark",
+        "disabled": false
+      },
+      "viz.layer": {
+        "value": "rkqaX00R",
+        "disabled": false
+      },
+      "viz.floatingCard.mode": {
+        "value": "detailed",
+        "disabled": false
+      },
+      "viz.floatingCard.enableOcclusion": {
+        "value": false,
+        "disabled": false
+      },
+      "viewport.floor_display": {
+        "value": "true-color",
+        "disabled": false
+      },
+      "viewport.wall_display": {
+        "value": "transparent",
+        "disabled": false
+      },
+      "viewport.object_display": {
+        "value": "true-color",
+        "disabled": false
+      },
+      "viewport.wall_cut": {
+        "value": 0.35,
+        "disabled": false
+      },
+      "viewport.wall_transparent_opacity": {
+        "value": 0.15,
+        "disabled": false
+      },
+      "viewport.floor_reflection": {
+        "value": false,
+        "disabled": false
+      },
+      "viewport.camera.h_angle": {
+        "value": 0,
+        "disabled": false
+      },
+      "viewport.camera.v_angle": {
+        "value": 65,
+        "disabled": false
+      },
+      "viewport.camera.zoom_level": {
+        "value": 450,
+        "disabled": false
+      }
+    }
+  }
+}

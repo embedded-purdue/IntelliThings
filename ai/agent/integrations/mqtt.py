@@ -1,5 +1,7 @@
 """Publish AI text using HA's MQTT connection and the emulator display contract."""
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import asyncio
 import json
 from pathlib import Path
@@ -14,6 +16,16 @@ SUMMARY_TOPIC = "intellithings/ai/summary"
 INFERENCE_TOPIC = "intellithings/ai/inference_status"
 TEXT_BYTES = 400
 PAYLOAD_BYTES = 512
+
+
+def eastern_display_time(generated_at):
+    try:
+        value = datetime.fromisoformat(generated_at.replace("Z", "+00:00"))
+        if value.tzinfo is None:
+            return ""
+        return value.astimezone(ZoneInfo("America/New_York")).strftime("%-I:%M %p %Z")
+    except (TypeError, ValueError, AttributeError):
+        return ""
 
 
 def display_payload(summary, generated_at):
@@ -80,7 +92,7 @@ async def publish_summaries(base_url, token, recommendation, generated_at, timeo
     # The overall HA sensor receives the full 255-character summary. Only device
     # messages use the emulator byte limits.
     messages = [{"topic": SUMMARY_TOPIC, "truncated": False, "payload": json.dumps(
-        {"text": recommendation.summary, "ts": generated_at}, ensure_ascii=False)}]
+        {"text": recommendation.summary, "ts": generated_at, "display_time_et": eastern_display_time(generated_at)}, ensure_ascii=False)}]
     rooms = recommendation.room_summaries
     for room, summary in rooms.items():
         payload, truncated = display_payload(summary, generated_at)

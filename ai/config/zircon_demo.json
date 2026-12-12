@@ -1,0 +1,176 @@
+{
+  "group": "4eWQQeKTkgoW",
+  "project": "QVlZelQ8Xb7m",
+  "rooms": {
+    "AV63z3vE5zhc": "master_bedroom",
+    "itJ4aWEWvWMh": "second_bedroom",
+    "EiiSBmr0OFpX": "garage",
+    "R6qedaSUiybx": "bathroom",
+    "llPhEsh9e3CP": "office",
+    "xUnJM9gqQT22": "laundry",
+    "XuLkPdEdZBeU": "living_room",
+    "OV3VUWByaHSc": "kitchen",
+    "9nBtBPnlbKyF": "home"
+  },
+  "devices": {
+    "0tPq8T28MTvG": {
+      "room": "living_room",
+      "key": "light_on"
+    },
+    "1j0ChvaIHOiH": {
+      "room": "laundry",
+      "key": "washer_on"
+    },
+    "38AXZaxepMBm": {
+      "room": "living_room",
+      "key": "window_open"
+    },
+    "6WWudzfkR2If": {
+      "room": "living_room",
+      "key": "window_open"
+    },
+    "CQ1Ws1zEdcaw": {
+      "room": "second_bedroom",
+      "key": "ac_mode"
+    },
+    "Eh71KFOtDR6r": {
+      "room": "office",
+      "key": "light_on"
+    },
+    "ILylL5BAPqAi": {
+      "room": "garage",
+      "key": "light_on"
+    },
+    "JApFM4HyMDqa": {
+      "room": "bathroom",
+      "key": "light_on"
+    },
+    "JMcnCZ1If4q7": {
+      "room": "master_bedroom",
+      "key": "light_on"
+    },
+    "QVNodYlr7RGs": {
+      "room": "office",
+      "key": "light_on"
+    },
+    "XLKqjvvSIIn6": {
+      "room": "master_bedroom",
+      "key": "fan_on"
+    },
+    "b9iJM7NiID96": {
+      "room": "second_bedroom",
+      "key": "fan_on"
+    },
+    "ekNU4udHDcIx": {
+      "room": "second_bedroom",
+      "key": "light_on"
+    },
+    "fabNk7UqecaL": {
+      "room": "garage",
+      "key": "car"
+    },
+    "j5pByAuXDY9P": {
+      "room": "master_bedroom",
+      "key": "window_open"
+    },
+    "jM8AuDl4qfje": {
+      "room": "laundry",
+      "key": "dryer_on"
+    },
+    "nPttLkpSFvJb": {
+      "room": "kitchen",
+      "key": "microwave_on"
+    },
+    "orRrsc4aQlFM": {
+      "room": "kitchen",
+      "key": "light_on"
+    },
+    "qJBvTvG3Y7Lb": {
+      "room": "garage",
+      "key": "door_open"
+    },
+    "sBfUuaGyFC5E": {
+      "room": "living_room",
+      "key": "tv_on"
+    },
+    "wKshQulwaBKD": {
+      "room": "garage",
+      "key": "door_open"
+    },
+    "x20pCneV7vV2": {
+      "room": "second_bedroom",
+      "key": "window_open"
+    },
+    "yy9CObq3FVVa": {
+      "room": "master_bedroom",
+      "key": "ac_mode"
+    },
+    "dYkHrTiUgYen": {
+      "room": "kitchen",
+      "key": "light_on"
+    },
+    "Lck8WZU743DS": {
+      "room": "living_room",
+      "key": "light_on"
+    },
+    "itLaundryLamp": {
+      "room": "laundry",
+      "key": "light_on"
+    }
+  },
+  "unmapped_devices": [
+    "REbhZRpXKgjw",
+    "eJfdacm51m0z",
+    "zuEIT2lrlbBj",
+    "Lt9AGMCSgDdv",
+    "R7CpsWvmsq6o",
+    "tkC8vrV8FZ1a",
+    "ipXHBctiX3Ux"
+  ],
+  "room_anchors": {
+    "master_bedroom": "XLKqjvvSIIn6",
+    "second_bedroom": "b9iJM7NiID96",
+    "garage": "ILylL5BAPqAi",
+    "bathroom": "JApFM4HyMDqa",
+    "office": "Eh71KFOtDR6r",
+    "laundry": "1j0ChvaIHOiH",
+    "living_room": "AzfY4rhNtaZE",
+    "kitchen": "OV3VUWByaHSc",
+    "home": "sBfUuaGyFC5E"
+  },
+  "featured_devices": [],
+  "spotlight_anchors": {
+    "master_bedroom": "JMcnCZ1If4q7",
+    "second_bedroom": "ekNU4udHDcIx",
+    "kitchen": "dYkHrTiUgYen",
+    "living_room": "Lck8WZU743DS",
+    "bathroom": "JApFM4HyMDqa",
+    "garage": "ILylL5BAPqAi",
+    "office": "Eh71KFOtDR6r",
+    "laundry": "itLaundryLamp",
+    "home": "xPAJq72dPoYZ"
+  },
+  "retired_spotlight_anchors": [
+    "0tPq8T28MTvG",
+    "CQ1Ws1zEdcaw",
+    "Cso5O2HwXDiY",
+    "QVNodYlr7RGs",
+    "jM8AuDl4qfje",
+    "nPttLkpSFvJb",
+    "qJBvTvG3Y7Lb",
+    "xPAJq72dPoYZ",
+    "yy9CObq3FVVa"
+  ],
+  "additional_lights": {
+    "itLaundryLamp": {
+      "template": "Eh71KFOtDR6r",
+      "parent": "xUnJM9gqQT22",
+      "name": "Laundry ceiling light",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    }
+  }
+}

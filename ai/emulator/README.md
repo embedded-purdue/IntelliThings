@@ -707,7 +707,7 @@ board (`--board <ip>` for another address). Edit, reload, repeat; flash once you
 | `Association refused temporarily … comeback time` right after a reset | Normal with this router (PMF): it makes a just-rebooted board wait ~15 s; it retries and joins by itself |
 | Wi-Fi keeps retrying (`reason 201/15/…`) | 2.4 GHz network? SSID/password correct? 15/204 = wrong password, 201 = SSID not found |
 | AI message not shown | Topic must be exactly `intellithings/<id>/display`; payload `{"text":"..."}`. Other payloads show with a red **not {text} JSON** badge |
-| AI box says **over 60 chars** | The pipeline's room messages are meant to be ≤ 60 characters; the board still shows up to 400 |
+| AI box says **over 130 chars** | The pipeline's room messages are meant to be ≤ 130 characters; the board still shows up to 400 |
 | AI message marked **truncated** | Payload over 512 bytes; keep display messages short |
 | **ROLL THE HOUSE** is grey | It's locked during a roll and the hold after it (countdown on the button), like the buzzer |
 | Demo values don't reach HA | Is **Publish to `intellithings/emulator/demo/#`** ticked? It's off after every boot |

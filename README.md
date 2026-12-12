@@ -34,10 +34,13 @@ Raspberry Pi 5
   Mosquitto broker → Home Assistant (entities, virtual devices, dashboard)
   Python agent, every 5 minutes:
     reads the home through Home Assistant's MCP server
-    → asks an LLM (via OpenRouter)
+    → asks Purdue GenAI Studio first, with OpenRouter fallback
     → runs at most one allowed action
     → publishes room messages and a summary for the displays and the dashboard
 ```
+
+Purdue is used when `GENAI_API_KEY` is configured; otherwise the pipeline uses
+OpenRouter only. See [AI setup](ai/README.md) for provider configuration.
 
 The agent decides and Home Assistant acts. Actions go to real devices where we have them
 and to Home Assistant virtual devices (thermostat, lights, fan, purifier, humidifier) for
@@ -63,7 +66,11 @@ identical breadboard rigs, and three final nodes on custom PCBs in 3D-printed en
 At the ECE SPARK booth the room won't change, so real sensors would give the AI nothing to
 react to. A demo master (an ESP32-C3 with a game buzzer) feeds Home Assistant a simulated
 nine-room home instead. Hit the buzzer and it rolls a new house, anything from cooking
-breakfast to burnt toast, and you can watch the AI respond. See [`demo/`](demo/README.md).
+breakfast to burnt toast, and you can watch the AI respond. In the current demo, AI actions record requested
+settings in Home Assistant; they do not change the demo master or physical devices.
+The [Live dashboard](ai/deployment/dashboard/README.md) embeds a
+[Zircon floorplan](ai/docs/3d-floorplan-plan.md) with room heatmaps and current
+request indicators. See [`demo/`](demo/README.md).
 
 ## Repository
 

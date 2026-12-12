@@ -1,7 +1,7 @@
 # IntelliThings AI
 
 The local Python agent reads Home Assistant sensors, requests summaries from
-OpenRouter, optionally executes one allowed MCP turn-on action, and publishes
+Purdue GenAI Studio with OpenRouter fallback, optionally executes one allowed MCP turn-on action, and publishes
 room summaries, the overall summary, and thinking status through MQTT. It also
 updates the existing dashboard text helper. A systemd timer runs it every five minutes.
 
@@ -31,6 +31,18 @@ main.py → agent/pipeline.py
 | Operate the broker | [`deployment/mosquitto/README.md`](deployment/mosquitto/README.md) |
 | Use the ESP32 emulator | [`emulator/README.md`](emulator/README.md) |
 
+## Live demo presentation
+
+With `DEMO_INTENTS_ENABLED=1`, the AI records at most one justified requested
+change in Home Assistant per cycle, using 43 allowlisted helpers. It does not
+change the demo master or observed readings. `DEMO_STATE_WATCH_ENABLED=1` enables
+snapshot freshness checks; install the demo watcher service to trigger inference
+when a new demo state arrives, with the five-minute timer as fallback.
+
+- [Live dashboard installation](deployment/dashboard/README.md)
+- [Zircon floorplan, heatmap, priority cards and idle orbit](docs/3d-floorplan-plan.md)
+- [Requested-state helper setup](deployment/home_assistant/README.md)
+
 ## Layout
 
 ```text
@@ -44,7 +56,7 @@ ai/
 │   ├── response.py            Response schema and saved-response loader
 │   ├── publishing.py          Summary and thinking-status delivery results
 │   ├── storage.py             Timestamps and atomic JSON writes
-│   └── integrations/          Home Assistant MCP, OpenRouter, MQTT, helper clients
+│   └── integrations/          Home Assistant MCP, GenAI, OpenRouter, MQTT, helper clients
 ├── config/                    Editable actuator allowlist and display mapping
 ├── prompts/                   Editable model prompt
 ├── deployment/                Home Assistant, Mosquitto, and systemd setup
@@ -74,11 +86,14 @@ python3 -m venv .venv
 test -e .env || cp .env.example .env
 ```
 
-Set `HA_BASE_URL`, `HA_LONG_LIVED_TOKEN`, `OPENROUTER_API_KEY`, and
-`OPENROUTER_MODEL` in `.env`. Exported environment variables take precedence.
-On the Pi, `HA_BASE_URL=http://127.0.0.1:8123`; the current model is
-`openai/gpt-5.4-mini`. Optional `HA_MCP_URL` overrides the MCP endpoint only.
-The agent uses `OPENROUTER_*`, not the root template's `LLM_*` variables; it uses
+Set `HA_BASE_URL`, `HA_LONG_LIVED_TOKEN`, `GENAI_API_KEY`, `OPENROUTER_API_KEY`,
+and `OPENROUTER_MODEL` in `.env`. `GENAI_MODEL` defaults to `gpt-oss:120b`.
+Purdue is tried first; model errors or invalid responses switch to OpenRouter.
+An empty Purdue key keeps OpenRouter-only operation. Exported environment
+variables take precedence. On the Pi, `HA_BASE_URL=http://127.0.0.1:8123`;
+the configured model is `deepseek/deepseek-v4.1-flash-1017` through OpenRouter, with `GENAI_ENABLED=0`.
+Optional `HA_MCP_URL` overrides the MCP endpoint only.
+The agent uses `GENAI_*` and `OPENROUTER_*`, not the root template's `LLM_*` variables; it uses
 HA's configured MQTT connection rather than reading broker credentials.
 
 In Home Assistant:

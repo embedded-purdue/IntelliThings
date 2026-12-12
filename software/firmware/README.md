@@ -1,5 +1,8 @@
 # Firmware
 
+For the **light bar** (states, animations, and how to drive them from MQTT), see
+[`LIGHT_BAR.md`](LIGHT_BAR.md).
+
 For the standalone **C LED strip test** on GPIO10, see
 [`led_strip_test_c/README.md`](led_strip_test_c/README.md) for ESP-IDF setup,
 compile, and flash commands.
@@ -37,6 +40,59 @@ cargo clippy
 
 `cargo run` uses the configured runner: `espflash flash --monitor --chip esp32c6`.
 
+## Demo mode
+
+The Cargo feature `demo` disables sensor startup in `main` at compile time:
+
+```bash
+cargo build --features demo # build demo firmware
+cargo run --features demo   # build, flash, and monitor demo firmware
+cargo build                # build normal sensor firmware
+```
+
+Demo builds skip starting the PMS5003, LD2410C, and I2C sensor tasks.
+The display, network, and LED initialization still run. Instead of publishing
+sensor readings, the demo MQTT task subscribes at QoS 1 to
+`intellithings/demo/living_room` (the topic `publish_demo.py` publishes to) using the
+configured broker and credentials. It stores the JSON `text` field in `readings::latest().text`, then
+calls `display::update()` to display the shared snapshot, for example:
+`intellithings/demo/living_room` using the configured broker and credentials.
+Demo messages accept sensor fields using the same names as `Readings::to_json()`
+(such as `temperature_c` and `humidity_pct`). Each valid demo message replaces
+the shared sensor snapshot; omitted sensor fields become `None`. An optional
+`text` field also updates the display summary.
+
+## Room summaries
+
+Both normal and demo builds subscribe at QoS 1 to
+`intellithings/ai/rooms/living_room/summary` using the configured broker and
+credentials. The JSON `text` field updates the display independently of sensor
+readings, for example:
+
+```json
+{"text":"The living room is comfortable.","ts":"2026-12-06T12:00:00Z"}
+```
+
+Other JSON fields are ignored. Retained summaries are displayed on connection;
+the task reconnects and subscribes again after failures. Invalid payloads and
+missing or null `text` values are ignored. Empty text clears the summary. Long
+text is truncated at a UTF-8 character boundary to the display's 512-byte message
+capacity. The subscriber accepts MQTT packets up to 2048 bytes.
+
+## Inference status
+
+Both normal and demo builds also subscribe at QoS 1 to
+`intellithings/ai/inference_status`. A payload of `{"state":"start thinking"}`
+calls `display::set_thinking(true)`, which writes "Thinking…" to the display's
+`THINKING` input: Home shows a thinking line and the light bar plays Thinking.
+`{"state":"stop thinking"}` clears it, and so does a new summary. Invalid JSON, missing states, and unknown states are ignored.
+The task keeps listening and reconnects after failures.
+
+The light bar follows the snapshot too: air quality, a new `text` (Unread) and
+`presence` go through the display, and `fan_on` / `light_on` show Fan Speed / Mirror
+Lights (the fan wins when both are on; a missing field counts as off). See
+[`LIGHT_BAR.md`](LIGHT_BAR.md#demo-mode).
+
 ## Current implementation
 
 - `src/bin/main.rs`: hardware, heap, and RTOS initialization; async entry point.
@@ -65,9 +121,10 @@ WIFI_PASSWORD = { value = "your-password", force = true }
 ```
 
 The firmware connects with DHCP and sends one ICMP echo request to `8.8.8.8`,
-with a three-second timeout. The network stack has two socket slots: DHCP keeps
-one occupied and ping uses the other. Increase the capacity if adding more
-simultaneously active sockets.
+with a three-second timeout. The network stack has six socket slots for DHCP,
+DNS, ping/SNTP, sensor MQTT, room-summary MQTT, and inference-status MQTT.
+Increase the capacity if adding more simultaneously active
+sockets.
 
 Flash and monitor with `cargo run`; the serial output should show `Wi-Fi
 connected`, `DHCP configured`, and either the round-trip time or a ping error.

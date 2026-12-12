@@ -1,0 +1,7 @@
+[Unit]
+Description=Check Zircon session and recover from failed startup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.local/lib/zircon-watchdog/watchdog.py
+TimeoutStartSec=100

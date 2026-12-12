@@ -1,6 +1,6 @@
 # MQTT topics and payloads
 
-> Demo planning update: [the demo device inventory](../../ai/docs/demo-device-inventory.md) proposes separate room topics. The proposed demo section below predates that handoff and still needs synchronization; existing node and emulator contracts are unchanged.
+> Historical demo planning update: [the demo device inventory](../../ai/docs/demo-device-inventory.md) proposes separate room topics. The proposed demo section below predates that handoff and still needs synchronization; existing node and emulator contracts are unchanged.
 
 > **Status: agreed (Oct 4).** This file is **the single list of every MQTT topic** used in
 > IntelliThings. Add a topic here before anyone publishes to it. Changes need review from the
@@ -118,6 +118,26 @@ subscribe to these yet.**
 > **Open discussion:** should the nodes subscribe to `intellithings/ai/inference_status` and
 > show the display's "thinking" line? If so, which text should it show?
 
+### Software handoff: whole-home summary
+
+Connect to the project Pi broker at `192.168.1.2:1883` using the team's MQTT
+credentials, and subscribe to **`intellithings/ai/summary`** at QoS 1. Parse the
+UTF-8 JSON `text` field for display and `ts` for the generation time (ISO 8601 UTC).
+The message is retained, so subscribing after a reconnect returns the latest summary.
+The current timer runs approximately every five minutes; each successful cycle
+publishes a new summary. A failed cycle leaves the previous retained message intact,
+so use `ts` to detect stale text. Duplicate delivery is possible with QoS 1.
+
+Example payload (illustrative):
+
+```json
+{"text":"Kitchen occupied; air quality is good across the home.","ts":"2026-12-06T19:20:00+00:00"}
+```
+
+This is the whole-home topic; `intellithings/<node_id>/display` carries that node's
+room summary. HA exposes the home summary as `sensor.ai_summary_overall` and also
+updates the legacy helper `input_text.ai_summary_overall`.
+
 ## AI room summaries and inference status
 
 The AI pipeline publishes the following at QoS 1 with retention:
@@ -134,6 +154,19 @@ underscores (for example `Second Bedroom` becomes `second_bedroom`). Subscribe t
 overall text is at most 255. Configured displays receive copies of their room's
 summary. Consumers should check `ts`: a failed cycle leaves retained summaries
 unchanged. See [HA entity setup](../../ai/deployment/home_assistant/README.md).
+
+## Demo requested-state helpers (intent only)
+
+| Topic | Payload | Meaning |
+|---|---|---|
+| `intellithings/demo/requests/<room>/<field>` | `on` / `off`, an enum string, or a numeric string | Requested helper state, not an observed device state |
+| `intellithings/ai/intents/<room>` | `{"text":"Requested …","ts":"<ISO8601>"}` | Latest confirmed AI request for the room |
+
+Both use QoS 1 and retention. The initial latest-request message can contain only
+`{"text":"No AI request recorded"}`. These topics do not command the demo master
+or physical devices. Requests persist across scenario changes. Room keys here
+follow the demo inventory (`master_bedroom`), while AI summary room keys follow
+HA areas (`bedroom`). See [helper setup](../../ai/deployment/home_assistant/README.md).
 
 ## Reserved: `intellithings/emulator/#`
 
@@ -207,3 +240,31 @@ HA creates MQTT entities from retained discovery configs on
   discovery configs on their own `…/sensors` and `…/status` topics.**
 - The AI summary sensors are also registered as MQTT entities; see
   [`ha-entities.md`](ha-entities.md).
+
+
+## Demo master v1.4.0 AI integration (December 11)
+
+This implementation follows the supplied demo-master handoff. It records the
+currently deployed AI integration; the cross-team contract review described at
+the top of this document is still separate from that implementation.
+The legacy proposed whole-house/node demo section above does not describe these
+current room snapshots.
+
+| Topic | Publisher → subscriber | QoS | Retained | Payload |
+|---|---|---|---|---|
+| `intellithings/demo/home` | demo master → HA/AI | 1 | yes | Household state, including alarm, outage, locks, occupants and power |
+| `intellithings/demo/outside` | demo master → HA/AI | 1 | yes | Weather, outdoor temperature and yard observations |
+| `intellithings/demo/<room>` | demo master → HA/AI | 1 | yes | Room observations, including smoke, CO, noise and applicable leak fields |
+| `intellithings/demo/home/updated` | demo master → AI watcher | 1 | no | `home_updated` event with unique `event_id`, source, kind, name, optional ts |
+| `intellithings/demo/home/doorbell` | demo master → subscribers | 1 | no | Doorbell event |
+| `intellithings/ai/rooms/<room>/summary` | AI → HA/demo master | 1 | yes | `{text, ts}`; room text at most 130 characters |
+
+See [the inventory](../../ai/docs/demo-device-inventory.md) for all new fields and
+metric units. Snapshot `ts` is omitted until clock sync. Decode JSON by field name,
+not ordering. The update event follows all area snapshots; deduplicate by event_id,
+ignore retained triggers, debounce for two seconds, and coalesce a pending update
+while an assessment runs. Reconnect republishes do not trigger a new assessment.
+The shortest scenario gap is about 16 seconds. Demo work has a 12-second budget,
+leaving time for debounce and bounded final status cleanup. A timeout is reported;
+partial intent records are not silently retried. Prior demo states are not context
+for independently generated scenarios. No time_of_day field is assumed.
