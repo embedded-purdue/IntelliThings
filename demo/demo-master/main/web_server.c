@@ -35,6 +35,8 @@ extern const char demo_html_gz_start[] asm("_binary_demo_html_gz_start");
 extern const char demo_html_gz_end[] asm("_binary_demo_html_gz_end");
 extern const char admin_html_gz_start[] asm("_binary_admin_html_gz_start");
 extern const char admin_html_gz_end[] asm("_binary_admin_html_gz_end");
+extern const char font_woff2_start[] asm("_binary_SpaceGrotesk_latin_woff2_start");
+extern const char font_woff2_end[] asm("_binary_SpaceGrotesk_latin_woff2_end");
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -162,7 +164,8 @@ static bool admin_ok(httpd_req_t *req)
 }
 
 // demo_fill_t, as in the JSON's fill_rules
-static const char *const FILL_NAMES[] = {"normal", "presence", "light", "lock", "car", "off", "blinds"};
+static const char *const FILL_NAMES[] = {"normal", "presence", "light", "lock", "car", "off", "blinds",
+                                          "occupants", "alarm", "rain", "uv", "power", "time"};
 static const char *const KIND_NAMES[] = {"device", "sensor", "context"};  // demo_kind_t
 
 static const char *type_name(int t)
@@ -191,6 +194,14 @@ static esp_err_t h_admin(httpd_req_t *req)
     return send_gz_html(req, admin_html_gz_start, admin_html_gz_end);
 }
 
+// The demo page's font, so it looks the same with no internet at the booth.
+static esp_err_t h_font(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "font/woff2");
+    httpd_resp_set_hdr(req, "Cache-Control", "public, max-age=86400");
+    return httpd_resp_send(req, font_woff2_start, font_woff2_end - font_woff2_start);
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 
@@ -205,6 +216,22 @@ static esp_err_t h_state(httpd_req_t *req)
     uint32_t after = query_param(req, "since", since, sizeof(since)) ? query_u32(req, "since")
                                                                       : UINT32_MAX;
     engine_write_state(&s->w, after);
+    return stream_end(s);
+}
+
+// Public, read-only: what the AI said, for the demo page (the admin page gets the same in
+// /api/admin/status). changed_ago_s lets the page tell answers to this scenario from older ones.
+static esp_err_t h_ai(httpd_req_t *req)
+{
+    stream_t *s = stream_begin(req);
+    if (!s) {
+        return ESP_FAIL;
+    }
+    jw_raw(&s->w, "{\"changed_ago_s\":");
+    jw_num(&s->w, engine_changed_ago_s());
+    jw_raw(&s->w, ",\"ai\":");
+    ai_watch_write(&s->w);
+    jw_raw(&s->w, "}");
     return stream_end(s);
 }
 
@@ -277,8 +304,8 @@ static esp_err_t h_meta(httpd_req_t *req)
             }
             jw_raw(w, "]");
         }
-        if (d->type == DEMO_ENUM) {
-            jw_key(w, false, "normal_mask");
+        if (d->type == DEMO_ENUM || d->normal_mask) {
+            jw_key(w, false, "normal_mask");  // bools: bit 0 false, bit 1 true
             jw_num(w, d->normal_mask);
         }
         if (d->type != DEMO_ENUM) {
@@ -439,6 +466,8 @@ static esp_err_t h_status(httpd_req_t *req)
     jw_raw(w, jbool(set.animation));
     jw_key(w, false, "fahrenheit");
     jw_raw(w, jbool(set.fahrenheit));
+    jw_key(w, false, "show_button");
+    jw_raw(w, jbool(set.show_button));
     jw_raw(w, "},\"events\":");
     event_log_write(w, query_u32(req, "after"));
     jw_raw(w, "}");
@@ -741,6 +770,7 @@ static esp_err_t h_settings(httpd_req_t *req)
               copy_str(root, "prefix", s.prefix, sizeof(s.prefix), msg, sizeof(msg)) &&
               copy_bool(root, "animation", &s.animation, msg, sizeof(msg)) &&
               copy_bool(root, "fahrenheit", &s.fahrenheit, msg, sizeof(msg)) &&
+              copy_bool(root, "show_button", &s.show_button, msg, sizeof(msg)) &&
               copy_str(root, "pin", s.pin, sizeof(s.pin), msg, sizeof(msg));
     const cJSON *theme = cJSON_GetObjectItemCaseSensitive(root, "theme");
     if (ok && theme) {
@@ -819,7 +849,9 @@ void web_server_start(void)
     const httpd_uri_t uris[] = {
         {.uri = "/", .method = HTTP_GET, .handler = h_demo},
         {.uri = "/admin", .method = HTTP_GET, .handler = h_admin},
+        {.uri = "/fonts/space-grotesk.woff2", .method = HTTP_GET, .handler = h_font},
         {.uri = "/api/state", .method = HTTP_GET, .handler = h_state},
+        {.uri = "/api/ai", .method = HTTP_GET, .handler = h_ai},
         {.uri = "/api/meta", .method = HTTP_GET, .handler = h_meta},
         {.uri = "/api/press", .method = HTTP_POST, .handler = h_press},
         {.uri = "/api/admin/login", .method = HTTP_POST, .handler = h_login},

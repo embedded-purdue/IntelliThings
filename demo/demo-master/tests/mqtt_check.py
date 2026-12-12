@@ -6,6 +6,7 @@
 
 Checks what reaches the broker under the prefix (default intellithings/demo):
 - the retained status is "online";
+- the retained clock (the scenario's time) has time, time_of_day, unix_time and utc_offset;
 - every area of demo/demo_home.json has a retained snapshot with exactly its published fields,
   in table order, with the right JSON types, plus "ts" once the clock is synced;
 - nothing else is published there (no emulator-style state or per-node copies);
@@ -231,7 +232,16 @@ def main():
         m = r.get(f"{a.prefix}/{key}")
         if check(f"{key}: retained snapshot", m is not None):
             check_snapshot(key, m[2], ents)
-    extra = sorted(set(r) - want - {a.prefix + "/status"})
+    ck = r.get(a.prefix + "/clock")
+    if check("clock: retained", ck is not None):
+        try:
+            c = json.loads(ck[2])
+        except ValueError:
+            c = {}
+        check("clock: fields", list(c)[:4] == ["time", "time_of_day", "unix_time", "utc_offset"], list(c))
+        check("clock: time is HH:MM", isinstance(c.get("time"), str) and re.fullmatch(r"\d\d:\d\d", c["time"]),
+              c.get("time"))
+    extra = sorted(set(r) - want - {a.prefix + "/status", a.prefix + "/clock"})
     check("nothing else retained under the prefix", not extra, f"extra: {extra}")
 
     if a.press:

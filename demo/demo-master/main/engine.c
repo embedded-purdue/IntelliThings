@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "button.h"
 #include "demo_home.h"
@@ -28,13 +29,20 @@ static const char *TAG = "engine";
 typedef enum { DS_IDLE, DS_LOOPING, DS_ROLLING, DS_HOLD } dstate_t;
 static const char *const STATE_NAMES[] = {"idle", "looping", "rolling", "hold"};
 static const char *const SRC_NAMES[] = {"presets", "random", "mix"};
-static const char *const SPREAD_NAMES[] = {"normal", "uniform"};
+static const char *const SPREAD_NAMES[] = {"incident", "chaos", "random"};  // demo_spread_t
 static const char *const PRESS_NAMES[] = {"buzzer", "web", "key", "admin"};
 static const char *const RESULT_NAMES[] = {"rolling", "busy", "locked"};  // press_result_t
+
+// What caused a new set of values, for <prefix>/home/updated. The first four match
+// press_src_t, so a press's source can be stored as is.
+typedef enum { CH_BUZZER, CH_WEB, CH_KEY, CH_ADMIN, CH_LOOP, CH_PLAY, CH_NEXT, CH_BOOT } change_src_t;
+static const char *const CHANGE_NAMES[] = {"buzzer", "web", "key", "admin",
+                                           "loop", "play", "next", "boot"};
 
 static struct {
     SemaphoreHandle_t lock;
     demo_values_t cur, target;
+    demo_roll_info_t target_info;  // what the roll in progress turned out to be
     dstate_t state;
     bool publish, loop;
     uint16_t interval_s;
@@ -45,7 +53,7 @@ static struct {
     // Where cur came from: a scenario (name, group) or a roll (roll > 0).
     int scenario;  // library index when it was applied; -1 for a roll
     char name[DEMO_NAME_MAX + 1];
-    uint8_t group;
+    int group;  // DEMO_GROUPS index; -1 for a chaos roll
     uint32_t roll;
     char expect[DEMO_EXPECT_MAX + 1];  // the scenario's expected AI response ("" for a roll)
 
@@ -53,8 +61,12 @@ static struct {
     uint32_t presses[PRESS_SOURCES];  // since boot
     uint32_t ignored;                 // presses during a roll or the hold
     int64_t changed_us;
-    int64_t next_us;  // LOOPING: next step; ROLLING: landing; HOLD: end of hold
+    int64_t next_us;  // LOOPING/IDLE: next step; ROLLING: landing
+    int64_t lock_until_us;  // presses are ignored until then: hold_s after every change
     bool roll_from_loop;
+    uint8_t roll_src;    // change_src_t of the roll in progress
+    uint8_t change_src;  // change_src_t of the current values
+    uint32_t updates;    // home/updated events sent since boot
     uint32_t seq;
     bool dirty_values, dirty_state, republish;
     uint32_t rng;
@@ -83,17 +95,21 @@ static void values_changed(int64_t now)
 {
     D.seq++;
     D.changed_us = now;
+    // Every change, a buzzer roll or an automatic step, locks the buzzer for hold_s so the
+    // AI has time to react.
+    D.lock_until_us = now + (int64_t)D.hold_s * 1000000;
     D.dirty_values = true;
     D.dirty_state = true;
 }
 
-static bool apply_scenario(int i, int64_t now)
+static bool apply_scenario(int i, change_src_t src, int64_t now)
 {
     demo_scenario_t s;
     if (!library_get(i, &s)) {
         return false;
     }
     demo_fill_scenario(&D.cur, &s);
+    D.change_src = (uint8_t)src;
     D.scenario = i;
     strlcpy(D.name, s.name, sizeof(D.name));
     strlcpy(D.expect, s.expect, sizeof(D.expect));
@@ -107,28 +123,30 @@ static bool apply_scenario(int i, int64_t now)
     return true;
 }
 
-static void start_roll(bool from_loop, int64_t now)
+// src: a press source (press_src_t) or CH_LOOP / CH_NEXT for a loop step.
+static void start_roll(bool from_loop, change_src_t src, int64_t now)
 {
     // Draw the result now, so every page lands on the same values; publish on landing.
-    demo_roll(&D.target, esp_random(), (demo_spread_t)D.spread, D.abnormal_pct);
+    demo_roll(&D.target, esp_random(), (demo_spread_t)D.spread, D.abnormal_pct, &D.target_info);
     D.pending_roll = ++D.rolls;
     D.state = DS_ROLLING;
     D.next_us = now + (int64_t)D.roll_ms * 1000;
     D.roll_from_loop = from_loop;
+    D.roll_src = (uint8_t)src;
     D.dirty_state = true;
 }
 
-static void loop_step(int64_t now)
+static void loop_step(change_src_t src, int64_t now)
 {
     bool roll = D.source == SRC_RANDOM ||
                 (D.source == SRC_MIX && (esp_random() % 100) < D.mix_pct);
     if (roll) {
-        start_roll(true, now);
+        start_roll(true, src, now);
         return;
     }
     int p = library_pick(&D.rng, D.scenario);
     if (p >= 0) {
-        apply_scenario(p, now);
+        apply_scenario(p, src, now);
     }
     D.next_us = now + (int64_t)D.interval_s * 1000000;
 }
@@ -141,28 +159,19 @@ static void tick(int64_t now)
             D.cur = D.target;
             D.scenario = -1;
             D.roll = D.pending_roll;
-            snprintf(D.name, sizeof(D.name), "Random roll #%lu", (unsigned long)D.roll);
-            D.expect[0] = '\0';
+            strlcpy(D.name, D.target_info.name, sizeof(D.name));
+            strlcpy(D.expect, D.target_info.expect, sizeof(D.expect));
+            D.group = D.target_info.group;
+            D.change_src = D.roll_src;
             values_changed(now);
-            if (D.roll_from_loop) {
-                D.state = D.loop ? DS_LOOPING : DS_IDLE;
-                D.next_us = now + (int64_t)D.interval_s * 1000000;
-            } else {
-                D.state = DS_HOLD;  // after the buzzer: hold, ignore presses, then resume
-                D.next_us = now + (int64_t)D.hold_s * 1000000;
-            }
-        }
-        break;
-    case DS_HOLD:
-        if (now >= D.next_us) {
+            // Loop or buzzer alike: the next automatic step comes interval_s after this one.
             D.state = D.loop ? DS_LOOPING : DS_IDLE;
-            D.next_us = now;  // the loop resumes straight away
-            D.dirty_state = true;
+            D.next_us = now + (int64_t)D.interval_s * 1000000;
         }
         break;
     case DS_LOOPING:
         if (now >= D.next_us) {
-            loop_step(now);
+            loop_step(CH_LOOP, now);
         }
         break;
     default:
@@ -177,10 +186,10 @@ static int left_s(int64_t until, int64_t now)
 
 static int lock_left_s(int64_t now)
 {
-    if (D.state == DS_ROLLING && !D.roll_from_loop) {
+    if (D.state == DS_ROLLING) {
         return left_s(D.next_us, now) + D.hold_s;
     }
-    return D.state == DS_HOLD ? left_s(D.next_us, now) : 0;
+    return left_s(D.lock_until_us, now);
 }
 
 // Saves the demo fields to settings, so they're the state at the next boot.
@@ -225,6 +234,50 @@ static void publish_areas(const demo_values_t *v, const char *ts)
     free(buf);
 }
 
+static int s_time_e = -1, s_tod_e = -1;  // home.time and home.time_of_day (engine_init)
+
+// <prefix>/clock (retained): the scenario's time, for HA and the agent ("time", "time_of_day")
+// and for the sensor nodes' displays ("unix_time" and "utc_offset" go straight into the DWIN
+// clock VPs 0x1020-0x1022: today's date at the scenario's time; 0 until the clock has synced).
+static void publish_clock(const demo_values_t *v, const char *ts)
+{
+    if (s_time_e < 0) {
+        return;
+    }
+    int m = (((int)v->v[s_time_e] % 1440) + 1440) % 1440;
+    const char *tod = "";
+    if (s_tod_e >= 0) {
+        const demo_entity_t *d = &DEMO_ENTITIES[s_tod_e];
+        int i = (int)v->v[s_tod_e];
+        tod = (i >= 0 && i < d->n_options) ? d->options[i] : "";
+    }
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    tm.tm_hour = m / 60;
+    tm.tm_min = m % 60;
+    tm.tm_sec = 0;
+    tm.tm_isdst = -1;  // let mktime() work out daylight saving for that time
+    time_t at = mktime(&tm);
+    int offset = 0;
+    char z[8];
+    if (strftime(z, sizeof(z), "%z", &tm) == 5) {  // "-0500"
+        offset = ((z[1] - '0') * 600 + (z[2] - '0') * 60 + (z[3] - '0') * 10 + (z[4] - '0')) *
+                 (z[0] == '-' ? -1 : 1);
+    }
+    char buf[192];
+    int n = snprintf(buf, sizeof(buf),
+                     "{\"time\":\"%02d:%02d\",\"time_of_day\":\"%s\",\"unix_time\":%lld,\"utc_offset\":%d",
+                     m / 60, m % 60, tod, time_is_synced() ? (long long)at : 0LL, offset);
+    if (ts) {
+        n += snprintf(buf + n, sizeof(buf) - n, ",\"ts\":\"%s\"", ts);
+    }
+    n += snprintf(buf + n, sizeof(buf) - n, "}");
+    if (mqtt_link_publish("clock", buf, n, true)) {
+        ESP_LOGI(TAG, "clock %s", buf);
+    }
+}
+
 // <prefix>/home/doorbell: an event, not retained. event_id stays unique across reboots.
 static void publish_doorbell(uint32_t press, const char *ts)
 {
@@ -237,6 +290,43 @@ static void publish_doorbell(uint32_t press, const char *ts)
     }
     n += snprintf(buf + n, sizeof(buf) - n, "}");
     mqtt_link_publish("home/doorbell", buf, n, false);
+}
+
+// <prefix>/home/updated: an event, not retained, sent right after the area snapshots of every
+// new set of values (a roll landing or a scenario), so the agent can run straight away instead
+// of waiting for its timer. Not sent when the same values are only republished.
+static void publish_updated(uint32_t n, change_src_t src, bool roll, const char *name,
+                            const char *ts)
+{
+    char buf[256];
+    jw_t w;
+    jw_init(&w, buf, sizeof(buf), NULL, NULL);
+    char id[48];
+    snprintf(id, sizeof(id), "boot-%lu-update-%lu", (unsigned long)settings_boot_count(),
+             (unsigned long)n);
+    jw_raw(&w, "{");
+    jw_key(&w, true, "event");
+    jw_str(&w, "home_updated");
+    jw_key(&w, false, "event_id");
+    jw_str(&w, id);
+    jw_key(&w, false, "source");
+    jw_str(&w, CHANGE_NAMES[src]);
+    jw_key(&w, false, "kind");
+    jw_str(&w, roll ? "roll" : "scenario");
+    jw_key(&w, false, "name");
+    jw_str(&w, name);
+    if (ts) {
+        jw_key(&w, false, "ts");
+        jw_str(&w, ts);
+    }
+    jw_raw(&w, "}");
+    if (w.err) {
+        ESP_LOGE(TAG, "home/updated payload too long");
+        return;
+    }
+    if (mqtt_link_publish("home/updated", buf, (int)w.n, false)) {
+        ESP_LOGI(TAG, "home/updated #%lu (%s, %s)", (unsigned long)n, CHANGE_NAMES[src], name);
+    }
 }
 
 static void engine_task(void *arg)
@@ -256,6 +346,10 @@ static void engine_task(void *arg)
         uint32_t ring = D.doorbell_pending;
         D.doorbell_pending = 0;
         v = D.cur;
+        change_src_t src = (change_src_t)D.change_src;
+        bool was_roll = D.scenario < 0;
+        char name[DEMO_NAME_MAX + 1];
+        strlcpy(name, D.name, sizeof(name));
         bool online = mqtt_link_connected();
         if (online || !publish) {
             // Offline while publishing: keep the flags; on_connected() republishes anyway.
@@ -285,7 +379,11 @@ static void engine_task(void *arg)
         }
         if (online && publish && (values || all)) {
             publish_areas(&v, has_ts ? ts : NULL);
+            publish_clock(&v, has_ts ? ts : NULL);
             D.published++;
+            if (values) {
+                publish_updated(++D.updates, src, was_roll, name, has_ts ? ts : NULL);
+            }
         }
     }
 }
@@ -308,11 +406,13 @@ void engine_init(void)
     D.spread = s.spread;
     D.abnormal_pct = s.abnormal_pct;
     D.rng = esp_random() | 1u;
+    s_time_e = demo_entity_find("home.time");
+    s_tod_e = demo_entity_find("home.time_of_day");
     int64_t now = esp_timer_get_time();
     D.scenario = -1;
     int first = library_pick(&D.rng, -1);
     if (first >= 0) {
-        apply_scenario(first, now);
+        apply_scenario(first, CH_BOOT, now);
         D.steps = 0;
         D.doorbells = D.doorbell_pending = 0;  // the boot scenario never rings
     }
@@ -350,7 +450,7 @@ press_result_t engine_press(press_src_t src, int *lock_left)
         r = PRESS_LOCKED;
         D.ignored++;
     } else {
-        start_roll(false, now);
+        start_roll(false, (change_src_t)src, now);
         r = PRESS_ROLLING;
     }
     uint32_t roll = D.pending_roll;
@@ -473,7 +573,7 @@ static bool cmd_settings(const cJSON *root, char *msg, size_t len)
     int abnormal = D.abnormal_pct;
     if (!get_int(root, "roll_s", 1, 15, &roll_s, msg, len) ||
         !get_int(root, "hold_s", 0, 3600, &hold, msg, len) ||
-        !get_choice(root, "spread", SPREAD_NAMES, 2, &spread, msg, len) ||
+        !get_choice(root, "spread", SPREAD_NAMES, 3, &spread, msg, len) ||
         !get_int(root, "abnormal_pct", 0, 100, &abnormal, msg, len)) {
         return false;
     }
@@ -482,7 +582,7 @@ static bool cmd_settings(const cJSON *root, char *msg, size_t len)
     D.spread = (uint8_t)spread;
     D.abnormal_pct = (uint8_t)abnormal;
     D.dirty_state = true;
-    snprintf(msg, len, "roll %d s, hold %d s, spread %s, abnormal %d %%", roll_s, hold,
+    snprintf(msg, len, "roll %d s, lock %d s, %s rolls, intensity %d %%", roll_s, hold,
              SPREAD_NAMES[spread], abnormal);
     return true;
 }
@@ -500,10 +600,10 @@ static bool cmd_play(const cJSON *root, int64_t now, char *msg, size_t len)
         snprintf(msg, len, "wait for the roll to land");
         return false;
     }
-    apply_scenario((int)id->valuedouble - 1, now);
-    // Held like a roll, so the AI has time to react; then the loop goes on.
-    D.state = D.hold_s ? DS_HOLD : (D.loop ? DS_LOOPING : DS_IDLE);
-    D.next_us = now + (int64_t)(D.hold_s ? D.hold_s : D.interval_s) * 1000000;
+    apply_scenario((int)id->valuedouble - 1, CH_PLAY, now);
+    // Locked like a roll (values_changed), so the AI has time to react; then the loop goes on.
+    D.state = D.loop ? DS_LOOPING : DS_IDLE;
+    D.next_us = now + (int64_t)D.interval_s * 1000000;
     snprintf(msg, len, "playing #%d \"%s\"", (int)id->valuedouble, D.name);
     return true;
 }
@@ -537,7 +637,7 @@ bool engine_command(const cJSON *root, char *msg, size_t len)
         ok = D.state != DS_ROLLING;
         if (ok) {
             D.state = D.loop ? DS_LOOPING : DS_IDLE;
-            loop_step(now);
+            loop_step(CH_NEXT, now);
             if (!D.loop && D.state != DS_ROLLING) {
                 D.state = DS_IDLE;
             }
@@ -590,8 +690,11 @@ void engine_write_state(jw_t *w, uint32_t since)
     int scenario = D.scenario;
     char name[DEMO_NAME_MAX + 1];
     strlcpy(name, D.name, sizeof(name));
-    uint8_t group = D.group;
+    int group = D.group;
     int step_left = left_s(D.next_us, now), lock_left = lock_left_s(now);
+    if (state != DS_ROLLING && lock_left > 0) {
+        state = DS_HOLD;  // shown as "hold" while the buzzer is locked after a change
+    }
     int roll_left_ms = state == DS_ROLLING && D.next_us > now ? (int)((D.next_us - now) / 1000) : 0;
     uint16_t roll_ms = D.roll_ms, interval_s = D.interval_s, hold_s = D.hold_s;
     uint32_t doorbells = D.doorbells;
@@ -623,9 +726,11 @@ void engine_write_state(jw_t *w, uint32_t since)
         jw_raw(w, "null");
     }
     jw_key(w, false, "group");
-    jw_str(w, roll ? "random" : DEMO_GROUPS[group]);
+    // A roll shows its first incident's group ("random" for a chaos roll).
+    bool known = group >= 0 && group < DEMO_GROUP_COUNT;
+    jw_str(w, known ? DEMO_GROUPS[group] : "random");
     jw_key(w, false, "group_label");
-    jw_str(w, roll ? "Random roll" : DEMO_GROUP_LABELS[group]);
+    jw_str(w, known ? DEMO_GROUP_LABELS[group] : "Random roll");
     jw_key(w, false, "roll");
     jw_num(w, roll);
     jw_key(w, false, "step_left_s");
@@ -669,6 +774,8 @@ void engine_write_state(jw_t *w, uint32_t since)
     jw_raw(w, jbool(s.animation));
     jw_key(w, false, "fahrenheit");
     jw_raw(w, jbool(s.fahrenheit));
+    jw_key(w, false, "show_button");
+    jw_raw(w, jbool(s.show_button));
     jw_raw(w, "},\"lib\":");
     jw_num(w, library_version());
     if (with_values) {
@@ -687,6 +794,14 @@ void engine_write_state(jw_t *w, uint32_t since)
     }
     jw_raw(w, "}");
     free(vals);
+}
+
+int engine_changed_ago_s(void)
+{
+    lock();
+    int64_t changed = D.changed_us;
+    unlock();
+    return (int)((esp_timer_get_time() - changed) / 1000000LL);
 }
 
 void engine_write_admin(jw_t *w)

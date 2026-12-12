@@ -29,3 +29,5 @@ bool engine_command(const cJSON *root, char *msg, size_t len);
 void engine_write_state(jw_t *w, uint32_t since);
 // Counters and timings for the admin overview.
 void engine_write_admin(jw_t *w);
+// Seconds since the current values were set (a scenario step or a roll landing).
+int engine_changed_ago_s(void);

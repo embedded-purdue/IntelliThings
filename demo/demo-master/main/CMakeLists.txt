@@ -34,6 +34,9 @@ endfunction()
 
 embed_gzipped_asset("web/demo.html")
 embed_gzipped_asset("web/admin.html")
+# The demo page's font, Space Grotesk (latin subset, weights 400-700; SIL Open Font License, see
+# web/fonts/SpaceGrotesk-OFL.txt), served as is: WOFF2 is already compressed.
+target_add_binary_data(${COMPONENT_LIB} "web/fonts/SpaceGrotesk-latin.woff2" BINARY)
 
 # Demo home tables: demo/demo_home.json -> demo_data.c (validated by the generator).
 set(demo_json "${CMAKE_CURRENT_SOURCE_DIR}/../demo/demo_home.json")

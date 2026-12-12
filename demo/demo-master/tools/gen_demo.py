@@ -15,24 +15,41 @@ next to what the AI actually said. It's never published.
 
 The built-in scenarios ("presets" in the JSON) are the factory library: the admin page can edit
 them on the board (main/library.c), and "Reset library" brings these back.
+
+The incidents are what a buzzer roll is made of (demo_roll in main/demo_home.c): 1 to 3 of them
+on top of a normal home. Each one sets some values for the whole house ("set", with full keys)
+and some for the rooms it hits: "first" for the room it starts in (one of "origin"), "next" for
+the rooms it spreads to (from "spread_to"; "first" again when there's no "next"). A room only
+takes the fields it has. A value is a number, [low, high] (random in between), true/false, an
+option, or a list of options (one picked at random).
 """
 
 import json
 import sys
 
-MAX_ENTITIES = 160  # DEMO_MAX_ENTITIES in main/demo_home.h
-MAX_SETS = 20  # DEMO_MAX_SETS
+MAX_ENTITIES = 240  # DEMO_MAX_ENTITIES in main/demo_home.h (entity indexes are 8-bit)
+MAX_SETS = 32  # DEMO_MAX_SETS
+MAX_INCIDENTS = 32  # DEMO_MAX_INCIDENTS
+MAX_EFFECTS = 40  # DEMO_MAX_EFFECTS (per incident)
+MAX_AREAS = 16  # MAX_AREAS in main/demo_home.c (area masks are 16-bit)
 MAX_NAME = 47  # DEMO_NAME_MAX (UTF-8 bytes)
 MAX_EXPECT = 119  # DEMO_EXPECT_MAX (UTF-8 bytes)
 MAX_SCENARIOS = 200  # LIB_MAX in main/library.c
 TYPES = {"number": "DEMO_NUM", "bool": "DEMO_BOOL", "enum": "DEMO_ENUM"}
 KINDS = {"device": "KIND_DEVICE", "sensor": "KIND_SENSOR", "context": "KIND_CONTEXT"}
 FILLS = {"normal": "FILL_NORMAL", "presence": "FILL_PRESENCE", "light": "FILL_LIGHT",
-         "lock": "FILL_LOCK", "car": "FILL_CAR", "off": "FILL_OFF", "blinds": "FILL_BLINDS"}
+         "lock": "FILL_LOCK", "car": "FILL_CAR", "off": "FILL_OFF", "blinds": "FILL_BLINDS",
+         "occupants": "FILL_OCCUPANTS", "alarm": "FILL_ALARM", "rain": "FILL_RAIN", "uv": "FILL_UV",
+         "power": "FILL_POWER", "time": "FILL_TIME"}
+FILL_TYPES = {"blinds": "number", "occupants": "number", "rain": "number", "uv": "number",
+              "power": "number", "time": "number", "presence": "bool", "light": "bool", "lock": "bool", "car": "enum",
+              "alarm": "enum"}
+FILL_NEEDS = {"rain": "outside.weather_condition", "uv": "outside.weather_condition"}
 DERIVES = {None: "DERIVE_NONE", "pm1": "DERIVE_PM1", "pm10": "DERIVE_PM10", "lux": "DERIVE_LUX",
            "distance": "DERIVE_DISTANCE"}
 NEEDS = {"pm1": "pm2_5_ugm3", "pm10": "pm2_5_ugm3", "lux": "light_on", "distance": "presence"}
 REQUIRED = ("home.time_of_day", "home.anyone_home")
+SCOPES = {"first": "EFF_FIRST", "next": "EFF_NEXT", "set": "EFF_SET"}
 FLAG_DOORBELL = 1  # SCEN_DOORBELL in main/demo_home.h
 
 
@@ -104,16 +121,32 @@ def check_entity(e):
             raise Bad(f"{k}: an enum needs 2..16 distinct options")
         if not set(e.get("normal", opts)) <= set(opts):
             raise Bad(f"{k}: normal options must be among the options")
-    if fill == "blinds" and t != "number":
-        raise Bad(f"{k}: fill 'blinds' is for numbers")
-    if fill in ("presence", "light", "lock") and t != "bool":
-        raise Bad(f"{k}: fill '{fill}' is for true/false values")
-    if fill == "car" and t != "enum":
-        raise Bad(f"{k}: fill 'car' is for an option list")
+    if t == "bool" and "normal" in e:
+        if not e["normal"] or any(not isinstance(x, bool) for x in e["normal"]):
+            raise Bad(f"{k}: a bool's normal must list true and/or false")
+    want = FILL_TYPES.get(fill)
+    if want and t != want:
+        raise Bad(f"{k}: fill '{fill}' is for {want} values")
+
+
+# Time-of-day bands for a clock time (minutes after midnight): demo_home.c tod_of().
+def tod_of(minutes):
+    m = int(minutes) % 1440
+    if m >= 21 * 60 or m < 5 * 60:
+        return "night"
+    return "morning" if m < 12 * 60 else "afternoon" if m < 17 * 60 else "evening"
 
 
 def encode_value(e, v, where):
     t = e["type"]
+    if e.get("fill") == "time" and isinstance(v, str):  # "03:00"
+        try:
+            h, m = (int(x) for x in v.split(":"))
+        except ValueError:
+            raise Bad(f"{where}: {e['key']} must be \"HH:MM\"") from None
+        if not (0 <= h < 24 and 0 <= m < 60):
+            raise Bad(f"{where}: {e['key']} = {v} isn't a time")
+        return float(h * 60 + m)
     if t == "number":
         if isinstance(v, bool) or not isinstance(v, (int, float)):
             raise Bad(f"{where}: {e['key']} needs a number")
@@ -128,6 +161,85 @@ def encode_value(e, v, where):
     if v not in e["options"]:
         raise Bad(f"{where}: {e['key']} must be one of {e['options']}")
     return float(e["options"].index(v))
+
+
+def effect_value(e, v, where):
+    """(lo, hi, option mask) for one incident value."""
+    t = e["type"]
+    if t == "number":
+        lo, hi = (v if isinstance(v, list) else [v, v])
+        encode_value(e, lo, where)
+        encode_value(e, hi, where)
+        if lo > hi:
+            raise Bad(f"{where}: {e['key']} range must be [low, high]")
+        return float(lo), float(hi), 0
+    if t == "bool":
+        x = encode_value(e, v, where)
+        return x, x, 0
+    mask = 0
+    for o in (v if isinstance(v, list) else [v]):
+        mask |= 1 << int(encode_value(e, o, where))
+    return 0.0, 0.0, mask
+
+
+def incidents_c(incidents, areas, entities, index, groups):
+    if len(incidents) > MAX_INCIDENTS:
+        raise Bad(f"{len(incidents)} incidents; the firmware allows {MAX_INCIDENTS}")
+    area_keys = [a["key"] for a in areas]
+    out, keys, rows = [], set(), []
+    for n, inc in enumerate(incidents):
+        where = f"incident \"{inc.get('key')}\""
+        if inc.get("key") in keys or not inc.get("key"):
+            raise Bad(f"{where}: needs a unique key")
+        keys.add(inc["key"])
+        if inc.get("group") not in groups:
+            raise Bad(f"{where}: group must be one of {groups}")
+        if len(inc.get("label", "").encode("utf-8")) > 24:
+            raise Bad(f"{where}: label over 24 bytes")
+        if len(inc.get("expect", "").encode("utf-8")) > MAX_EXPECT:
+            raise Bad(f"{where}: expect over {MAX_EXPECT} bytes")
+        masks = []
+        for f in ("origin", "spread_to"):
+            m = 0
+            for a in inc.get(f, []):
+                if a not in area_keys:
+                    raise Bad(f"{where}: unknown area {a} in {f}")
+                m |= 1 << area_keys.index(a)
+            masks.append(m)
+        lo_r, hi_r = inc.get("rooms", [1, 1] if masks[0] else [0, 0])
+        if not 0 <= lo_r <= hi_r <= 6 or (hi_r and not masks[0]):
+            raise Bad(f"{where}: rooms must be [min, max] (0..6) with an origin list")
+        effects = []
+        for k, v in inc.get("set", {}).items():
+            if k not in index:
+                raise Bad(f"{where}: unknown entity {k}")
+            lo, hi, m = effect_value(entities[index[k]], v, where)
+            effects.append(("EFF_SET", index[k], "", lo, hi, m))
+        for scope in ("first", "next"):
+            for field, v in inc.get(scope, {}).items():
+                cands = [a for a in inc.get("origin" if scope == "first" else "spread_to", [])]
+                if scope == "first":
+                    cands += inc.get("spread_to", []) if "next" not in inc else []
+                ents = [index[f"{a}.{field}"] for a in cands if f"{a}.{field}" in index]
+                if not ents:
+                    raise Bad(f"{where}: no room in its lists has {field}")
+                vals = {effect_value(entities[i], v, where) for i in ents}
+                if len(vals) != 1:
+                    raise Bad(f"{where}: {field} means different things in different rooms")
+                lo, hi, m = vals.pop()
+                effects.append((SCOPES[scope], -1, field, lo, hi, m))
+        if len(effects) > MAX_EFFECTS:
+            raise Bad(f"{where}: {len(effects)} values; at most {MAX_EFFECTS}")
+        out.append(f"static const demo_effect_t EFF_{n}[] = {{" + ", ".join(
+            f"{{{sc}, {e}, {cstr(fl)}, {cfloat(lo)}, {cfloat(hi)}, 0x{m:x}}}"
+            for sc, e, fl, lo, hi, m in effects) + "};")
+        rows.append(f"    {{{cstr(inc['key'])}, {cstr(inc['label'])}, {cstr(inc.get('expect', ''))}, "
+                     f"{groups.index(inc['group'])}, 0x{masks[0]:x}, 0x{masks[1]:x}, {lo_r}, {hi_r}, "
+                     f"EFF_{n}, {len(effects)}}},")
+    out.append("const demo_incident_t DEMO_INCIDENTS[] = {")
+    out += rows or ["    {0},"]
+    out += ["};", f"const int DEMO_INCIDENT_COUNT = {len(incidents)};", ""]
+    return out
 
 
 def generate(doc):
@@ -148,6 +260,11 @@ def generate(doc):
             raise Bad(f"{e['key']}: derive needs {need} in the same area")
         if e.get("fill") == "light" and f"{area}.presence" not in keys:
             raise Bad(f"{e['key']}: fill 'light' needs a presence entity in the same area")
+        need = FILL_NEEDS.get(e.get("fill"))
+        if need and need not in keys:
+            raise Bad(f"{e['key']}: fill '{e['fill']}' needs {need}")
+    if len(areas) > MAX_AREAS:
+        raise Bad(f"{len(areas)} areas; the firmware allows {MAX_AREAS}")
     groups = [g["key"] for g in doc["groups"]]
     presets = doc["presets"]
     names = [p["name"] for p in presets]
@@ -164,6 +281,11 @@ def generate(doc):
             raise Bad(f"preset \"{p['name']}\": expect must be text of at most {MAX_EXPECT} bytes")
         if not isinstance(p.get("doorbell", False), bool):
             raise Bad(f"preset \"{p['name']}\": doorbell must be true or false")
+        t, tod = p["set"].get("home.time"), p["set"].get("home.time_of_day")
+        if t is not None and tod is not None and "home.time" in keys:
+            band = tod_of(encode_value(entities[keys.index("home.time")], t, p["name"]))
+            if band != tod:
+                raise Bad(f"preset \"{p['name']}\": time {t} is {band}, not {tod}")
     index = {k: i for i, k in enumerate(keys)}
 
     out = ["// Generated by tools/gen_demo.py from demo/demo_home.json. Do not edit.",
@@ -195,6 +317,9 @@ def generate(doc):
         if t == "enum":
             for o in e.get("normal", e["options"]):
                 mask |= 1 << e["options"].index(o)
+        elif t == "bool" and "normal" in e:
+            for x in e["normal"]:
+                mask |= 2 if x else 1
         out.append(
             f"    {{{cstr(e['key'])}, {cstr(e['field'])}, {cstr(e['label'])}, {cstr(e.get('unit', ''))}, "
             f"{e['area']}, {TYPES[t]}, {KINDS[e['kind']]}, {'true' if e.get('internal') else 'false'}, "
@@ -225,9 +350,10 @@ def generate(doc):
         out.append(f"    {{{cstr(p['name'])}, {groups.index(p['group'])}, {flags}, "
                    f"{cstr(p.get('expect', ''))}, SET_{i}, {len(p['set'])}}},")
     out += ["};", f"const int DEMO_BUILTIN_COUNT = {len(presets)};", ""]
+    out += incidents_c(doc.get("incidents", []), areas, entities, index, groups)
     per_group = ", ".join("%s: %d" % (g, sum(p["group"] == g for p in presets)) for g in groups)
     summary = (f"demo home: {len(areas)} areas, {len(entities)} entities, {len(presets)} scenarios "
-               f"({per_group})")
+               f"({per_group}), {len(doc.get('incidents', []))} incidents")
     return "\n".join(out), summary
 
 

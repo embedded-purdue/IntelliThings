@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import demo_model  # noqa: E402  (the fill rules and incident rolls of main/demo_home.c)
 import gen_demo  # noqa: E402  (expand() reads the JSON the same way the build does)
 
 PIN = "1234"
@@ -34,17 +35,19 @@ class Mock:
     def __init__(self):
         doc = json.loads((ROOT / "demo/demo_home.json").read_text(encoding="utf-8"))
         self.areas, self.ents = gen_demo.expand(doc)
+        self.home = demo_model.Home(doc)
         self.groups = doc["groups"]
         self.builtin = doc["presets"]
         self.lock = threading.Lock()
         self.reset_library()
         self.settings = {"host": "192.168.1.2", "port": 1883, "username": "demo", "has_password": True,
                          "keepalive_s": 15, "prefix": "intellithings/demo", "theme": "dark",
-                         "animation": True, "fahrenheit": True}
+                         "animation": True, "fahrenheit": True, "show_button": False}
         self.pin = PIN
         self.publish, self.loop = True, True
-        self.interval, self.source, self.mix = 90, "presets", 30
-        self.roll_ms, self.hold_s, self.spread, self.abnormal = 4000, 30, "normal", 15
+        self.interval, self.source, self.mix = 30, "presets", 30
+        self.roll_ms, self.hold_s, self.spread, self.abnormal = 1000, 15, "random", 30
+        self.lock_until = 0
         self.expect, self.changed_at = "", time.time()
         self.presses = {"buzzer": 0, "web": 0, "key": 0, "admin": 0}
         self.total, self.ignored, self.rolls, self.steps, self.doorbells = 0, 0, 0, 0, 0
@@ -98,13 +101,10 @@ class Mock:
 
     def apply(self, i):
         sc = self.lib[i]
-        state = random.getstate()
-        random.seed(sc["name"])  # same scenario, same values, like the board
-        self.vals = [self.encode(e, sc["set"][e["key"]]) if e["key"] in sc["set"] else self.value(e, False)
-                     for e in self.ents]
-        random.setstate(state)
+        self.vals = self.home.scenario(sc)  # same scenario, same values, like the board
         self.cur, self.name, self.group, self.roll = i, sc["name"], sc["group"], 0
         self.expect, self.changed_at = sc.get("expect", ""), time.time()
+        self.lock_until = time.time() + self.hold_s
         self.seq += 1
         self.steps += 1
         if sc.get("doorbell"):
@@ -113,26 +113,21 @@ class Mock:
 
     def start_roll(self, from_loop):
         self.rolls += 1
-        self.target = [self.value(e, self.spread == "uniform" or random.random() * 100 < self.abnormal)
-                       for e in self.ents]
+        self.target, self.target_info = self.home.roll(random.Random(), self.abnormal, self.spread)
         self.state, self.from_loop = "rolling", from_loop
         self.next_at = time.time() + self.roll_ms / 1000
 
     def tick(self):
         now = time.time()
         if self.state == "rolling" and now >= self.next_at:
+            info = self.target_info
             self.vals, self.cur, self.roll = self.target, -1, self.rolls
-            self.name = f"Random roll #{self.roll}"
-            self.expect, self.changed_at = "", now
+            self.name, self.expect, self.changed_at = info["name"], info["expect"], now
+            self.group = [g["key"] for g in self.groups].index(info["group"]) if info["group"] else -1
             self.seq += 1
-            self.log(f"Roll #{self.roll} landed")
-            if self.from_loop:
-                self.state = "looping" if self.loop else "idle"
-                self.next_at = now + self.interval
-            else:
-                self.state, self.next_at = "hold", now + self.hold_s
-        elif self.state == "hold" and now >= self.next_at:
-            self.state, self.next_at = ("looping" if self.loop else "idle"), now
+            self.log(f"Roll #{self.roll} landed: {self.name}")
+            self.state = "looping" if self.loop else "idle"
+            self.next_at, self.lock_until = now + self.interval, now + self.hold_s
         elif self.state == "looping" and now >= self.next_at:
             if self.source == "random" or (self.source == "mix" and random.random() * 100 < self.mix):
                 self.start_roll(True)
@@ -143,18 +138,19 @@ class Mock:
 
     def lock_left(self):
         now = time.time()
-        if self.state == "rolling" and not self.from_loop:
+        if self.state == "rolling":
             return math.ceil(self.next_at - now) + self.hold_s
-        return max(0, math.ceil(self.next_at - now)) if self.state == "hold" else 0
+        return max(0, math.ceil(self.lock_until - now))
 
     # -- API
     def state_json(self, since):
         self.tick()
         now = time.time()
-        g = self.groups[self.group]
-        s = {"seq": self.seq, "state": self.state, "publish": self.publish, "loop": self.loop,
+        g = self.groups[self.group] if self.group >= 0 else {"key": "random", "label": "Random roll"}
+        shown = "hold" if self.state != "rolling" and self.lock_left() > 0 else self.state
+        s = {"seq": self.seq, "state": shown, "publish": self.publish, "loop": self.loop,
              "scenario": self.name, "scenario_id": self.cur + 1 if self.roll == 0 and self.cur >= 0 else None,
-             "group": "random" if self.roll else g["key"], "group_label": "Random roll" if self.roll else g["label"],
+             "group": g["key"], "group_label": g["label"],
              "roll": self.roll, "step_left_s": None if self.state == "idle" else max(0, math.ceil(self.next_at - now)),
              "lock_left_s": self.lock_left(),
              "roll_left_ms": int(max(0, self.next_at - now) * 1000) if self.state == "rolling" else 0,
@@ -164,7 +160,8 @@ class Mock:
              "press": {"n": self.press_n, "src": self.press_src, "result": self.press_result,
                        "lock_left_s": self.press_left},
              "look": {"theme": self.settings["theme"], "animation": self.settings["animation"],
-                      "fahrenheit": self.settings["fahrenheit"]}, "lib": self.lib_ver}
+                      "fahrenheit": self.settings["fahrenheit"],
+                      "show_button": self.settings["show_button"]}, "lib": self.lib_ver}
         if since is None or since != self.seq:
             s["v"] = self.vals
         return s
@@ -180,6 +177,8 @@ class Mock:
             if e["type"] == "enum":
                 d["normal_mask"] = sum(1 << e["options"].index(o) for o in e.get("normal", e["options"]))
             else:
+                if e["type"] == "bool" and "normal" in e:
+                    d["normal_mask"] = sum(2 if x else 1 for x in e["normal"])
                 d["limits"], d["default"] = self.limits[e["key"]], self.default_limits[e["key"]]
             ents.append(d)
         return {"fw": "mock", "areas": [{"key": a["key"], "label": a["label"], "node": bool(a["node_room"])}
@@ -187,7 +186,7 @@ class Mock:
                 "entities": ents, "groups": [{"key": g["key"], "label": g["label"]} for g in self.groups],
                 "scenarios": [{"name": s["name"], "group": s["group"], "n": len(s["set"]),
                                "doorbell": s.get("doorbell", False)} for s in self.lib],
-                "lib": self.lib_ver, "factory": self.factory, "max_sets": 20, "max_scenarios": 200}
+                "lib": self.lib_ver, "factory": self.factory, "max_sets": gen_demo.MAX_SETS, "max_scenarios": gen_demo.MAX_SCENARIOS}
 
     def press(self, src):
         self.tick()
@@ -226,18 +225,41 @@ class Mock:
                 "ai": self.mock_ai(),
                 "events": [e for e in self.events if e["id"] > after]}
 
-    @staticmethod
-    def mock_ai():
-        """What ai_watch reports: per-room summaries, node display copies, summary, thinking."""
-        ts = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-        msg = lambda key, name, text: {key: name, "text": text, "ts": ts, "age_s": 5}
-        return {"rooms": [msg("room", "kitchen", "Mock: slightly stuffy; ventilate"),
-                          msg("room", "master_bedroom", "Mock: cool and quiet"),
-                          msg("room", "bedroom", "Mock: a sensor node room, not a demo area")],
-                "nodes": [msg("node", "emu-kitchen", "Mock: slightly stuffy; ventilate"),
-                          msg("node", "emu-bedroom", "Mock: a sensor node room, not a demo area")],
-                "summary": {"text": "Mock: the home is calm overall.", "ts": ts, "age_s": 5},
-                "thinking": {"state": "stop thinking", "ts": ts, "age_s": 5}}
+    def mock_ai(self):
+        """What ai_watch reports, faked like the agent: "thinking" for 4 s after every change,
+        then the scenario's expected response and a rule-of-thumb message per node room."""
+        now = time.time()
+        fmt = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(t))  # noqa: E731
+        answered = now - self.changed_at >= 4
+        ts = fmt(self.changed_at + 4) if answered else fmt(self.changed_at - 20)
+        age = int(now - self.changed_at - 4) if answered else int(now - self.changed_at + 20)
+        msg = lambda key, name, text: {key: name, "text": text, "ts": ts, "age_s": age}  # noqa: E731
+        v, idx = self.vals, self.home.index
+        g = lambda k: v[idx[k]] if k in idx else 0  # noqa: E731
+
+        def room_text(room):
+            if g(f"{room}.smoke_detected"):
+                return "FIRE: smoke here. Get out now" if g(f"{room}.temperature_c") >= 50 else "Smoke reaching here. Leave"
+            if g(f"{room}.co_ppm") > 30:
+                return f"CO {g(f'{room}.co_ppm')} ppm! Get out"
+            if g(f"{room}.water_leak"):
+                return "Water leak! Shut off the water"
+            if g(f"{room}.presence") and not g("home.anyone_home"):
+                return "Someone inside! Call 911"
+            t = g(f"{room}.temperature_c")
+            if t >= 35 or t <= 10:
+                return f"Dangerously {'hot' if t >= 35 else 'cold'}, {round(t * 1.8 + 32)}°F"
+            if g(f"{room}.co2_ppm") > 2000:
+                return "CO₂ very high. Open a window"
+            return "Comfortable, air good"
+        summary = self.expect if answered and self.expect else ("All calm: nothing needs doing." if answered
+                                                               else "Mock: the previous scenario's answer.")
+        rooms = [msg("room", r, room_text(r) if answered else "Mock: old message")
+                 for r in ("kitchen", "living_room", "master_bedroom")]
+        return {"rooms": rooms, "nodes": [],
+                "summary": {"text": summary, "ts": ts, "age_s": age},
+                "thinking": {"state": "stop thinking" if answered else "start thinking",
+                             "ts": fmt(now), "age_s": 0}}
 
     def cmd(self, b):
         op = b.get("op")
@@ -262,7 +284,8 @@ class Mock:
             self.abnormal = b.get("abnormal_pct", self.abnormal)
         elif op == "play":
             self.apply(b["id"] - 1)
-            self.state, self.next_at = "hold", time.time() + self.hold_s
+            self.state = "looping" if self.loop else "idle"
+            self.next_at = time.time() + self.interval
         elif op == "next":
             self.next_at = 0
             self.state = "looping"
@@ -346,6 +369,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, m.state_json(int(q["since"]) if "since" in q else None))
             if p == "/api/meta":
                 return self.send(200, m.meta())
+            if p == "/api/ai":
+                m.tick()
+                return self.send(200, {"changed_ago_s": int(time.time() - m.changed_at), "ai": m.mock_ai()})
             if p == "/api/press":
                 return self.send(200, m.press("key" if b.get("src") == "key" else "web"))
             if p.startswith("/api/admin/"):
@@ -380,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
                     msg = "limits reset"
                 elif p == "/api/admin/settings":
                     for k in ("host", "port", "username", "keepalive_s", "prefix", "theme", "animation",
-                              "fahrenheit"):
+                              "fahrenheit", "show_button"):
                         if k in b:
                             m.settings[k] = b[k]
                     if "pin" in b:
@@ -398,6 +424,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.page("demo.html")
         if path == "/admin":
             return self.page("admin.html")
+        if path == "/fonts/space-grotesk.woff2":
+            return self.send(200, (ROOT / "main/web/fonts/SpaceGrotesk-latin.woff2").read_bytes(), "font/woff2")
         if path.startswith("/api/"):
             return self.proxy(body) if self.board else self.handle_api(body)
         self.send(404, {"ok": False, "msg": "not found"})
